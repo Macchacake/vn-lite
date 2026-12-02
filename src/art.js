@@ -281,6 +281,17 @@ const MATTE_NEG = [
 
 function alphaOn() { return !!(S && S.portraitAlpha); }
 
+// 单人锁：SD1.5 在 2:3 竖图上非常爱画「并排双人」。
+// 实测 Anything-v5 即使模板里有 solo、负向有 multiple characters，仍然稳定出两个人；
+// 必须把「单人」重复到正向最高权重位置，并在负向点名 duo / pair / side by side 才压得住。
+// 这里不写 1boy/1girl —— 角色性别由角色卡 hint 决定，写死会打架。
+const SOLO_LOCK = 'solo focus, single character, only one person';
+const MULTI_NEG = [
+    '2boys, 2girls, multiple boys, multiple girls, duo, two people, extra person',
+    'pair, two figures, side by side, side-by-side, clone, mirror image',
+    'collage, comic panel, split image, letterbox, pillar box, white margin',
+].join(', ');
+
 export function charPrompt(name) {
     let tpl = (S && S.portraitTpl) || DEFAULT_PORTRAIT_TPL;
     const hint = (S && S.artPrompts && S.artPrompts[name]) || '';
@@ -298,12 +309,12 @@ export function charPrompt(name) {
     }
     // 幕布放最后，权重最低，尽量少干扰人物和画风。
     // 质量词由 sd.js 统一前置，这里只管构图 / 外观 / 画风 / 幕布。
-    return joinTags([tpl, hint, tail, bgTag]);
+    return joinTags([SOLO_LOCK, tpl, hint, tail, bgTag]);
 }
 
 export function charNeg(name) {
     const st = styleOf(S);
-    const parts = [st.preset.neg];
+    const parts = [st.preset.neg, MULTI_NEG];
     if (alphaOn()) {
         // 全身立绘最容易被裁的就是脚，这几个词是实测下来最管用的
         parts.push('cowboy shot, upper body, close-up, portrait, cropped legs, cut off feet, out of frame');
