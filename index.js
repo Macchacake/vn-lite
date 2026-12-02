@@ -299,12 +299,16 @@ function applyFloorImages(script, mesid) {
     // 1) 背景：把英文提示词挂到本幕出现的场景上，缓存清掉让它按新提示词重画
     if (plan.bg && plan.bg.prompt) {
         if (!S.bbsBg) S.bbsBg = {};
+        // 只给「名字对得上」的场景用这张背景图；一幕里换了场地时不能全盖同一张。
+        const scenes = (script.segments || []).filter(seg => seg.t === 'dir' && seg.scene).map(seg => seg.scene);
+        const cap = String(plan.bg.caption || '').trim();
+        let targets = cap ? scenes.filter(n => n.includes(cap) || cap.includes(n)) : [];
+        if (!targets.length && scenes.length) targets = [scenes[0]];
         let changed = false;
-        for (const seg of script.segments || []) {
-            if (seg.t !== 'dir' || !seg.scene) continue;
-            if (S.bbsBg[seg.scene] === plan.bg.prompt) continue;
-            S.bbsBg[seg.scene] = plan.bg.prompt;
-            if (S.artCache && S.artCache.bg) delete S.artCache.bg[seg.scene];
+        for (const name of new Set(targets)) {
+            if (S.bbsBg[name] === plan.bg.prompt) continue;
+            S.bbsBg[name] = plan.bg.prompt;
+            if (S.artCache && S.artCache.bg) delete S.artCache.bg[name];
             changed = true;
         }
         if (changed) settings.save();
