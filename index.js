@@ -178,12 +178,20 @@ function autoFillLooks(names) {
     if (!S.lookSource) S.lookSource = {};
     const cards = currentCharacters().slice(0, 40);
     const want = [...new Set([...(names || []), ...cards.map(c => c.name)])].filter(Boolean);
+    const weight = v => String(v || '').split(',').filter(x => x.trim() && x.trim() !== 'adult' && x.trim() !== 'young').length;
     let ok = 0;
     for (const name of want) {
-        if (S.artPrompts[name]) continue;   // 柏宝书 / 剧情标签 / 已有值都不覆盖
+        const cur = S.artPrompts[name];
+        // 已有完整外观（>=3 个有效标签）就冻结；只有「信息太少」时允许补一次，
+        // 否则模型会把有卡面设定的角色画成随机的路人。
+        if (cur && weight(cur) >= 3) continue;
+        // 手填的提示词不动
+        const autoOwned = S.lookAuto[name] === true || S.lookSource[name] === 'auto' || S.lookSource[name] === 'memory';
+        if (cur && !autoOwned) continue;
         const card = cards.find(c => c.name === name) || { name };
         const tags = looks.looksFromCard(card) || storyLooks(name);
         if (!tags) continue;                // 没有任何外貌线索 → 不画随机立绘
+        if (cur && weight(tags) <= weight(cur)) continue;   // 补进来还不如原来详细，不动
         S.artPrompts[name] = tags;
         S.lookAuto[name] = true;
         S.lookSource[name] = 'auto';
