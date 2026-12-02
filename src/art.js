@@ -282,7 +282,7 @@ const MATTE_NEG = [
 function alphaOn() { return !!(S && S.portraitAlpha); }
 
 // 单人锁：SD1.5 在 2:3 竖图上非常爱画「并排双人」。
-// 实测 Anything-v5 即使模板里有 solo、负向有 multiple characters，仍然稳定出两个人；
+// 实测 SD1.5 系（MeinaMix / Anything）即使模板里有 solo、负向有 multiple characters，仍然稳定出两个人；
 // 必须把「单人」重复到正向最高权重位置，并在负向点名 duo / pair / side by side 才压得住。
 // 这里不写 1boy/1girl —— 角色性别由角色卡 hint 决定，写死会打架。
 const SOLO_LOCK = 'solo focus, single character, only one person';
@@ -364,6 +364,10 @@ export function ensure(kind, key, prompt, opts = {}) {
             negative: opts.negative || '',
             transparent: !!opts.transparent,
             keyColor: opts.keyColor || 'green',
+            // 立绘走一次 latent 高清修复（512x768 -> 768x1152）：
+            // 同提示词 A/B 实测，脸部与衣褶细节明显变多，抹胸/风衣边缘不再糊成一团。
+            // 背景 CG 不加，省时间也避免横图二次采样出涂抹感。
+            hires: opts.transparent ? (Number(S.hiresFix) || 1.5) : 0,
             seed: hashSeed(kind + '|' + key),
         },
     });

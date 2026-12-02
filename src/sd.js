@@ -8,6 +8,8 @@
 
 const CLIENT_ID = 'vn-lite-' + Math.random().toString(36).slice(2, 10);
 const _modelCache = { list: null, base: null, ts: 0 };
+const _modelKind = new Map();     // base -> Map(模型名 -> 'unet' | 'ckpt')
+const _animaAssets = new Map();   // base -> { clip, vae }（Anima 专用的文本编码器 / VAE 文件名）
 const IMG_CACHE_MAX = 120;        // 内存结果缓存上限，防止长期累积
 const _imgCache = new Map();      // key -> {url, filename, base, ...}
 const _lastGood = { base: null, ts: 0 };
@@ -83,16 +85,37 @@ function timeoutSignal(ms) {
     return c.signal;
 }
 
+// 某个节点的 combo 选项（失败一律返回空数组，不抛错）
+async function objectCombo(base, node, input, ms = 3000) {
+    try {
+        const r = await fetch(base + '/object_info/' + encodeURIComponent(node), { signal: timeoutSignal(ms) });
+        if (!r.ok) return [];
+        const j = await r.json();
+        const arr = j?.[node]?.input?.required?.[input]?.[0];
+        return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+}
+
 async function probeBase(base, ms = 3000) {
     const b = normalizeBase(base);
     if (!b) return { ok: false, reason: '地址为空' };
     try {
-        const r = await fetch(b + '/object_info/CheckpointLoaderSimple', { signal: timeoutSignal(ms) });
-        if (!r.ok) return { ok: false, reason: 'HTTP ' + r.status };
-        const j = await r.json();
-        const arr = j?.CheckpointLoaderSimple?.input?.required?.ckpt_name?.[0];
-        if (!Array.isArray(arr) || !arr.length) return { ok: false, reason: '不是 ComfyUI / 无模型' };
-        return { ok: true, base: b, model: pickModel(arr), models: arr };
+        // 同时探两种加载器：
+        //   CheckpointLoaderSimple —— SD1.5 / SDXL 单文件（MeinaMix、Animagine）
+        //   UNETLoader             —— 分离式模型（Anima：unet + 独立文本编码器 + 独立 VAE）
+        const [ckpts, unets] = await Promise.all([
+            objectCombo(b, 'CheckpointLoaderSimple', 'ckpt_name', ms),
+            objectCombo(b, 'UNETLoader', 'unet_name', ms),
+        ]);
+        // unet 只收 Anima 系：flux / chroma / lumina 那些混进立绘下拉框只会误导
+        const anima = unets.filter(m => /anima/i.test(m));
+        const models = anima.concat(ckpts);
+        if (!models.length) return { ok: false, reason: '不是 ComfyUI / 无模型' };
+        const kinds = new Map();
+        anima.forEach(m => kinds.set(m, 'unet'));
+        ckpts.forEach(m => kinds.set(m, 'ckpt'));
+        _modelKind.set(b, kinds);
+        return { ok: true, base: b, model: pickModel(models), models };
     } catch (e) {
         if (e && (e.name === 'AbortError' || /abort/i.test(e.message || ''))) {
             return { ok: false, reason: '连接超时' };
@@ -148,11 +171,40 @@ async function listModels(base) {
     return res.models;
 }
 
+// 默认模型优先级：Anima base v1.0（当前唯一指定模型）→ Anima 其他版本
+//   → MeinaMix → Animagine XL → 列表第一个
 function pickModel(models) {
-    return models.find(m => /animagine/i.test(m))
-        || models.find(m => /xl/i.test(m))
-        || models.find(m => /anything/i.test(m))
+    return models.find(m => /anima[-_ ]?base/i.test(m))
+        || models.find(m => /anima[-_ ]?aesthetic/i.test(m))
+        || models.find(m => /anima/i.test(m))
+        || models.find(m => /meinamix/i.test(m))
+        || models.find(m => /animagine/i.test(m))
         || models[0];
+}
+
+// 模型走哪个加载器：优先查探测缓存，查不到按文件名兜底
+function modelKindOf(base, model) {
+    const m = _modelKind.get(base);
+    if (m && m.has(model)) return m.get(model);
+    return /anima/i.test(model) && !/\.ckpt$/i.test(model) ? 'unet' : 'ckpt';
+}
+
+// Anima 需要配套的文本编码器与 VAE（qwen_3_06b_base / qwen_image_vae）
+async function animaAssets(base) {
+    if (_animaAssets.has(base)) return _animaAssets.get(base);
+    const [clips, vaes] = await Promise.all([
+        objectCombo(base, 'CLIPLoader', 'clip_name', 4000),
+        objectCombo(base, 'VAELoader', 'vae_name', 4000),
+    ]);
+    const clip = clips.find(m => /qwen_3_06b/i.test(m))
+        || clips.find(m => /anima/i.test(m) && /txt/i.test(m))
+        || '';
+    const vae = vaes.find(m => /qwen_image_vae/i.test(m))
+        || vaes.find(m => /qwen/i.test(m))
+        || '';
+    const out = { clip, vae };
+    _animaAssets.set(base, out);
+    return out;
 }
 
 // ---------- 服务端抠图 ----------
@@ -222,15 +274,81 @@ const NEG_BASE = [
     'poorly drawn face, blank face, simple face, poorly drawn hands',
 ].join(', ');
 
-function buildWorkflow(model, prompt, opts = {}, matte = null) {
-    const isXL = /xl/i.test(model);
+// Anima 官方 README 给的负向（score_1~3 + artist name 是它自己的训练标签体系）
+const ANIMA_NEG = [
+    'worst quality, low quality, score_1, score_2, score_3, artist name',
+    'blurry, jpeg artifacts, chromatic aberration',
+].join(', ');
+
+// 抠图挂尾：把解码出的图接到抠图节点，再存盘。
+// 两种抠图节点都输出「前景掩膜」（1=人，0=背景），JoinImageWithAlpha 的 alpha 是「透明度」，所以先取反。
+function appendMatte(wf, img, matte, opts) {
+    if (opts.transparent && matte) {
+        if (matte.kind === 'vnl') {
+            // VN-Lite 节点同时输出「去过溢色的图」和掩膜：0=image 1=mask
+            wf['10'] = { class_type: 'VNLLoadMatte', inputs: { matte_name: matte.model } };
+            wf['11'] = { class_type: 'VNLMatte', inputs: { matte: ['10', 0], image: img, despill: 1.0 } };
+            wf['12'] = { class_type: 'InvertMask', inputs: { mask: ['11', 1] } };
+            wf['13'] = { class_type: 'JoinImageWithAlpha', inputs: { image: ['11', 0], alpha: ['12', 0] } };
+        } else {
+            wf['10'] = { class_type: 'LoadBackgroundRemovalModel', inputs: { bg_removal_name: matte.model } };
+            wf['11'] = { class_type: 'RemoveBackground', inputs: { bg_removal_model: ['10', 0], image: img } };
+            wf['12'] = { class_type: 'InvertMask', inputs: { mask: ['11', 0] } };
+            wf['13'] = { class_type: 'JoinImageWithAlpha', inputs: { image: img, alpha: ['12', 0] } };
+        }
+        wf['9'] = { class_type: 'SaveImage', inputs: { filename_prefix: 'vnl_char', images: ['13', 0] } };
+    } else {
+        wf['9'] = { class_type: 'SaveImage', inputs: { filename_prefix: opts.transparent ? 'vnl_char' : 'vnl_cg', images: img } };
+    }
+    return wf;
+}
+
+// Anima（Cosmos-Predict2-2B 系）走分离式加载：
+//   UNETLoader → ModelSamplingAuraFlow(shift 3) → KSampler
+//   CLIPLoader(qwen_3_06b_base, type=stable_diffusion) / VAELoader(qwen_image_vae)
+// 参数取官方对比工作流：30 步 / CFG 4 / er_sde + simple。
+function buildAnimaWorkflow(model, prompt, opts, assets, seed) {
+    const clip = assets && assets.clip;
+    const vae = assets && assets.vae;
+    if (!clip || !vae) {
+        throw new Error('Anima 缺少配套文本编码器或 VAE（需要 qwen_3_06b_base + qwen_image_vae）');
+    }
+    const pos = 'masterpiece, best quality, score_7, highres, ' + prompt;
+    const neg = [opts.negative, ANIMA_NEG].filter(Boolean).join(', ');
+    const W = Number(opts.w) || 768;
+    const H = Number(opts.h) || 1152;
+    const wf = {
+        '4': { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: 'default' } },
+        '40': { class_type: 'ModelSamplingAuraFlow', inputs: { model: ['4', 0], shift: 3.0 } },
+        '41': { class_type: 'CLIPLoader', inputs: { clip_name: clip, type: 'stable_diffusion', device: 'default' } },
+        '42': { class_type: 'VAELoader', inputs: { vae_name: vae } },
+        '3': { class_type: 'KSampler', inputs: { seed, steps: 30, cfg: 4, sampler_name: 'er_sde', scheduler: 'simple', denoise: 1, model: ['40', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
+        '5': { class_type: 'EmptyLatentImage', inputs: { width: W, height: H, batch_size: 1 } },
+        '6': { class_type: 'CLIPTextEncode', inputs: { text: pos, clip: ['41', 0] } },
+        '7': { class_type: 'CLIPTextEncode', inputs: { text: neg, clip: ['41', 0] } },
+        // 单采直接完整解码：Anima 原生 768x1344 已够细，再 1.5 倍就超过它 1536² 的分辨率上限
+        '8': { class_type: 'VAEDecode', inputs: { samples: ['3', 0], vae: ['42', 0] } },
+    };
+    return { wf, img: ['8', 0] };
+}
+
+function buildWorkflow(model, prompt, opts = {}, matte = null, kind = 'ckpt', assets = null) {
     // 同一个角色必须用同一个种子，否则每次重画都换一张脸，
     // 观众会觉得「立绘根本不贴合人物」。opts.seed 由 art.js 按 kind|key 派生。
     const seed = Number.isFinite(opts.seed) ? (opts.seed >>> 0) : (Math.random() * 4294967295 >>> 0);
-    // 质量词位置随架构走：SD1.5 系（Anything / MeinaMix）必须前置才吃得住细节，
+
+    // Anima：分离式加载，单独一条链
+    if (kind === 'unet') {
+        const r = buildAnimaWorkflow(model, prompt, opts, assets, seed);
+        return appendMatte(r.wf, r.img, matte, opts);
+    }
+
+    const isXL = /xl/i.test(model);
+    // 质量词位置随架构走：SD1.5 系（MeinaMix）必须前置才吃得住细节，
     // Animagine XL 官方规范要求放最后 + 高分标签。实测把两者混用会让脸和衣服变糙。
-    // 不要在这里加 latent 高清修复：SD1.5 二次采样会产生明显涂抹/未完成感，
-    // 画质反而不如单阶段直出（同一提示词 A/B 实测过）。
+    // 高清修复（latent 二次采样）参数很挑：bicubic 1.5x + dpmpp_2m/karras + denoise 0.45
+    // 实测能在 512x768 基础上补出脸部/衣褶细节；denoise 一旦越过 0.55 就开始整张重画、变涂抹感。
+    // 只对 SD1.5 立绘开启，XL 本身分辨率够、二次采样在 8GB 卡上直接爆内存。
     const pos = isXL
         ? prompt + ', masterpiece, high score, great score, absurdres'
         : 'masterpiece, best quality, ultra-detailed, highly detailed, sharp focus, beautiful detailed eyes, ' + prompt;
@@ -238,39 +356,31 @@ function buildWorkflow(model, prompt, opts = {}, matte = null) {
     const fallback = isXL ? [832, 1216] : [512, 768];
     const W = Number(opts.w) || fallback[0];
     const H = Number(opts.h) || fallback[1];
+    const hires = isXL ? 0 : Math.max(0, Number(opts.hires) || 0);
     const wf = {
         '3': { class_type: 'KSampler', inputs: { seed, steps: isXL ? 28 : 26, cfg: isXL ? 5 : 7, sampler_name: 'euler_ancestral', scheduler: 'normal', denoise: 1, model: ['4', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
         '4': { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: model } },
         '5': { class_type: 'EmptyLatentImage', inputs: { width: W, height: H, batch_size: 1 } },
         '6': { class_type: 'CLIPTextEncode', inputs: { text: pos, clip: ['4', 1] } },
         '7': { class_type: 'CLIPTextEncode', inputs: { text: neg, clip: ['4', 1] } },
-        '8': { class_type: 'VAEDecode', inputs: { samples: ['3', 0], vae: ['4', 2] } },
     };
-    if (opts.transparent && matte) {
-        // 两种抠图节点都输出「前景掩膜」（1=人，0=背景）。
-        // JoinImageWithAlpha 的 alpha 语义是「透明度」，所以先取反。
-        if (matte.kind === 'vnl') {
-            // VN-Lite 节点同时输出「去过溢色的图」和掩膜：0=image 1=mask
-            wf['10'] = { class_type: 'VNLLoadMatte', inputs: { matte_name: matte.model } };
-            wf['11'] = { class_type: 'VNLMatte', inputs: { matte: ['10', 0], image: ['8', 0], despill: 1.0 } };
-            wf['12'] = { class_type: 'InvertMask', inputs: { mask: ['11', 1] } };
-            wf['13'] = { class_type: 'JoinImageWithAlpha', inputs: { image: ['11', 0], alpha: ['12', 0] } };
-        } else {
-            wf['10'] = { class_type: 'LoadBackgroundRemovalModel', inputs: { bg_removal_name: matte.model } };
-            wf['11'] = { class_type: 'RemoveBackground', inputs: { bg_removal_model: ['10', 0], image: ['8', 0] } };
-            wf['12'] = { class_type: 'InvertMask', inputs: { mask: ['11', 0] } };
-            wf['13'] = { class_type: 'JoinImageWithAlpha', inputs: { image: ['8', 0], alpha: ['12', 0] } };
-        }
-        wf['9'] = { class_type: 'SaveImage', inputs: { filename_prefix: 'vnl_char', images: ['13', 0] } };
+    // img 指向最终解码出的图：单采直接 VAEDecode，开了高清修复则走 20/21/22 三个节点。
+    // 二次采样用 VAEDecodeTiled 解码：768x1152 整块解码在 8GB 卡上会分块失败或爆内存。
+    let img = ['8', 0];
+    if (hires > 1) {
+        wf['20'] = { class_type: 'LatentUpscaleBy', inputs: { samples: ['3', 0], upscale_method: 'bicubic', scale_by: hires } };
+        wf['21'] = { class_type: 'KSampler', inputs: { seed: (seed + 1) >>> 0, steps: 18, cfg: isXL ? 5 : 7, sampler_name: 'dpmpp_2m', scheduler: 'karras', denoise: 0.45, model: ['4', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['20', 0] } };
+        wf['22'] = { class_type: 'VAEDecodeTiled', inputs: { samples: ['21', 0], vae: ['4', 2], tile_size: 512, overlap: 64, temporal_size: 64, temporal_overlap: 8 } };
+        img = ['22', 0];
     } else {
-        wf['9'] = { class_type: 'SaveImage', inputs: { filename_prefix: opts.transparent ? 'vnl_char' : 'vnl_cg', images: ['8', 0] } };
+        wf['8'] = { class_type: 'VAEDecode', inputs: { samples: ['3', 0], vae: ['4', 2] } };
     }
-    return wf;
+    return appendMatte(wf, img, matte, opts);
 }
 
 // ---------- 单个地址上的完整生成流程 ----------
 async function tryGenerateOn(base, prompt, S, opts = {}) {
-    const key = base + '::' + prompt + '::' + (opts.w || 0) + 'x' + (opts.h || 0) + (opts.transparent ? '|a' + (opts.keyColor || 'green') : '') + '|s' + (opts.seed >>> 0 || 0);
+    const key = base + '::' + prompt + '::' + (opts.w || 0) + 'x' + (opts.h || 0) + (opts.transparent ? '|a' + (opts.keyColor || 'green') : '') + '|s' + (opts.seed >>> 0 || 0) + '|h' + (Number(opts.hires) || 0);
     // 命中时返回「完整的」结果对象（含 base/filename/subfolder/type），
     // 不能只返回 {url}：调用方 art.js store() 要靠 filename/base 建素材缓存、
     // 下载到本地、发图集事件。旧版只回 url 会让跨对话命中缓存时误判为失败、
@@ -279,9 +389,10 @@ async function tryGenerateOn(base, prompt, S, opts = {}) {
     try {
         const models = await listModels(base);
         const model = S.sdModel && models.includes(S.sdModel) ? S.sdModel : pickModel(models);
-        const isXL = /xl/i.test(model);
+        const kind = modelKindOf(base, model);
+        const assets = kind === 'unet' ? await animaAssets(base) : null;
         const mi = opts.transparent ? await matteInfo(base) : null;
-        const wf = buildWorkflow(model, prompt, opts, mi);
+        const wf = buildWorkflow(model, prompt, opts, mi, kind, assets);
 
         const pr = await fetch(base + '/prompt', {
             method: 'POST',

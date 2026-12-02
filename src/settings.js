@@ -41,6 +41,7 @@ const DEFAULTS = {
     itemTpl: DEFAULT_ITEM_TPL,
     portraitAlpha: true,   // 立绘透明底（抠色）
     portraitKey: 'green',  // 抠色用的背景色
+    hiresFix: 1.5,         // 立绘高清修复倍率（1 = 关闭）；1.5 实测细节最好且不崩
     artPrompts: {},     // 角色/物品 → 额外英文提示词
     lookAuto: {},       // 记录哪些角色提示词是 AI 自动写的（可被覆盖）
     memorySync: true,   // 自动同步柏宝书等记忆插件的人物/地点/相貌
