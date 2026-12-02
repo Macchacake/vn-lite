@@ -1,0 +1,9 @@
+{
+  "name": "vn-lite",
+  "private": true,
+  "type": "module",
+  "description": "SillyTavern 文游Lite 扩展（本文件只服务于本地 Node 测试，酒馆不需要它）",
+  "scripts": {
+    "test": "node tools/test-bbs.mjs"
+  }
+}

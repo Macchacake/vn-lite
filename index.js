@@ -31,8 +31,17 @@ import * as looks from './src/looks.js';
 import { openTheater, closeTheater, appendTheater, isOpen } from './src/theater.js';
 import { buildProtocol } from './src/protocol.js';
 import { bgm } from './src/bgm.js';
+import { createBbsBridge } from './src/bbs.js';
 
 const PROTOCOL_KEY = 'vnLiteProtocol';
+
+// 柏宝书桥接：读每楼生图提示词 + 摘要迟到的回填（细节见 src/bbs.js）
+const bbs = createBbsBridge({
+    getSettings: () => settings.get(),
+    saveSettings: () => settings.save(),
+    art,
+    getApi: () => globalThis.STBaiBaiBook,
+});
 
 // ---------- 协议提示词（注入给 AI 的演出规范，可在设置里整段修改） ----------
 function applyProtocolInjection() {
@@ -276,55 +285,8 @@ function lastAiMsg() {
     return null;
 }
 
-// ---------- 柏宝书每楼生图提示词 ----------
-// 柏宝书 1.3.6+ 在每楼摘要里产出 images{cg,bg,items}，通过 getFloorImages(mesid) 读取。
-// 用法：新场景的英文提示词直接顶掉关键词猜场景；CG 提示词丢进图集自动出图（不打断演出节奏）。
-function bbsFloorImages(mesid) {
-    try {
-        const api = globalThis.STBaiBaiBook;
-        if (!api || typeof api.getFloorImages !== 'function') return null;
-        return api.getFloorImages(mesid);
-    } catch (e) {
-        return null;   // 柏宝书没装/没就绪/这楼没摘要：静默跳过
-    }
-}
+// 柏宝书每楼生图提示词：读取与「摘要迟到」回填都在 src/bbs.js
 
-let _cgChain = Promise.resolve();
-
-function applyFloorImages(script, mesid) {
-    const plan = bbsFloorImages(mesid);
-    if (!plan) return;
-    const S = settings.get();
-
-    // 1) 背景：把英文提示词挂到本幕出现的场景上，缓存清掉让它按新提示词重画
-    if (plan.bg && plan.bg.prompt) {
-        if (!S.bbsBg) S.bbsBg = {};
-        // 只给「名字对得上」的场景用这张背景图；一幕里换了场地时不能全盖同一张。
-        const scenes = (script.segments || []).filter(seg => seg.t === 'dir' && seg.scene).map(seg => seg.scene);
-        const cap = String(plan.bg.caption || '').trim();
-        let targets = cap ? scenes.filter(n => n.includes(cap) || cap.includes(n)) : [];
-        if (!targets.length && scenes.length) targets = [scenes[0]];
-        let changed = false;
-        for (const name of new Set(targets)) {
-            if (S.bbsBg[name] === plan.bg.prompt) continue;
-            S.bbsBg[name] = plan.bg.prompt;
-            if (S.artCache && S.artCache.bg) delete S.artCache.bg[name];
-            changed = true;
-        }
-        if (changed) settings.save();
-    }
-
-    // 2) CG：串行排队生成，进图集；演出一结束用户就能在图集里看到
-    if (!S.bbsCg || !S.sdOn || !S.autoArt) return;
-    const list = Array.isArray(plan.cg) ? plan.cg.slice(0, 4) : [];
-    for (const it of list) {
-        const prompt = it && it.prompt;
-        if (!prompt) continue;
-        _cgChain = _cgChain
-            .then(() => art.cg(prompt))
-            .catch(() => {});
-    }
-}
 
 // 返回 true 表示「确实追加了一幕」，false 表示没有新东西
 function appendLatestToTheater() {
@@ -336,7 +298,9 @@ function appendLatestToTheater() {
     const script = parseMessage(hit.msg.mes, getCtxInfo({ autoChoice: !!S.autoChoice }));
     if (!script || !script.usable) return false;
     absorbLooks(script);
-    try { applyFloorImages(script, hit.id); } catch (e) { /* 柏宝书提示词异常不影响演出 */ }
+    try { bbs.apply(script, hit.id); } catch (e) { /* 柏宝书提示词异常不影响演出 */ }
+    // 兜底：万一没收到柏宝书的变更广播，下一幕开始时也把上一幕欠的提示词补一次
+    bbs.flushSoon(1500);
     const added = appendTheater(script, name2 || '演出');
     ensureLooks(scriptCharNames(script), [script]);
     try { art.prefetch(script); } catch (e) { /* 预生成失败不影响演出 */ }
@@ -493,6 +457,9 @@ async function init() {
     // 协议注入（扩展加载即生效）
     applyProtocolInjection();
 
+    // 柏宝书的画面方案总是迟到一轮（下一轮生成时才摘上一楼）：订阅它的变更广播做回填
+    bbs.bind();
+
     // 清理旧版本可能留在聊天里的内嵌舞台，保证退出文游后看到原聊天
     document.querySelectorAll('.mes_text.vnl-active').forEach(el => el.classList.remove('vnl-active'));
     document.querySelectorAll('.vnl-stage').forEach(el => el.remove());
@@ -523,6 +490,7 @@ async function init() {
         closeTheater();
         stopWatcher();
         _appendedKey = '';
+        bbs.reset();          // 换聊天了，上一段聊天的待回填楼层作废
         resetLearned();      // 换聊天了，学到的角色名清空，避免串味
         syncChatKey();       // 换对话 → 切到这段对话自己的本地图集/缓存
     });

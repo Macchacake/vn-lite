@@ -386,6 +386,18 @@ export function ensure(kind, key, prompt, opts = {}) {
     return true;
 }
 
+// 迟到回填：柏宝书的画面方案要等下一轮摘要才回来，这时候这一幕可能已经演过了。
+// 按「当前」提示词补一张，舞台的 onReady 通路会自己把图换上去。
+export function ensureBg(cat) {
+    if (!cat) return false;
+    return ensure('bg', cat, scenePrompt(cat), { size: SIZE.bg });
+}
+
+export function ensureItem(name) {
+    if (!name) return false;
+    return ensure('item', name, itemPrompt(name), { size: SIZE.item });
+}
+
 function takeNext() {
     // 优先级高的先出（CG/当前场景）
     let best = 0;

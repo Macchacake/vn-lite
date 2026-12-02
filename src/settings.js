@@ -48,6 +48,7 @@ const DEFAULTS = {
     sceneHints: {},     // 地点名 → 记忆里的场景描述（用于生成背景）
     bbsBg: {},          // 地点名 → 柏宝书本轮产出的英文背景提示词（优先于场景关键词）
     bbsCg: true,        // 柏宝书本轮 CG 提示词 → 自动生成插图（进图集）
+    bbsItem: true,      // 柏宝书本轮「新关键物品」提示词 → 生成物品图
     lookSource: {},     // 提示词来源标记：manual / memory / auto
     artVer: 0,          // 素材缓存版本（art.js 里比对，不一致就整体重建）
     artCache: { bg: {}, char: {}, item: {}, cg: {} },
@@ -71,6 +72,7 @@ function init(extSettings, saveFn, hooks = {}) {
     v.sceneHints = (v.sceneHints && typeof v.sceneHints === 'object') ? v.sceneHints : {};
     v.bbsBg = (v.bbsBg && typeof v.bbsBg === 'object') ? v.bbsBg : {};
     if (typeof v.bbsCg !== 'boolean') v.bbsCg = true;
+    if (typeof v.bbsItem !== 'boolean') v.bbsItem = true;
     v.lookSource = (v.lookSource && typeof v.lookSource === 'object') ? v.lookSource : {};
     if (typeof v.memorySync !== 'boolean') v.memorySync = true;
     // v0.9.2：协议只保留格式规范。设置里点过「填入当前协议」会存下旧默认，
