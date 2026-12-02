@@ -132,23 +132,27 @@ export function syncNow() {
 
     // ---- 人物 → 立绘外观提示词 ----
     if (!S.artPrompts) S.artPrompts = {};
+    // 外观只「补空 / 补信息量」，不来回覆盖：同一个角色每轮换一套标签，
+    // 立绘就会一轮一个长相（这是「角色和角色不符」最直接的原因）。
+    const richEnough = (v) => String(v || '').split(',').filter(x => x.trim()).length >= 3;
     for (const npc of (Array.isArray(snap.npcs) ? snap.npcs : [])) {
         const name = String(npc.name || '').trim();
         if (!name || !writable(name)) continue;
         // 柏宝书 1.3.6+ 会直接给出英文外观标签(它看过正文和档案,比关键词抽取准得多)
         const tags = (typeof npc.tags === 'string' && npc.tags.trim()) || looksFromMemory(npc);
-        if (tags && S.artPrompts[name] !== tags) {
-            S.artPrompts[name] = tags;
-            if (markSource(name, 'memory')) { /* 来源变了 */ }
-            changed = true;
-        }
+        if (!tags) continue;
+        if (S.artPrompts[name] === tags) continue;
+        if (richEnough(S.artPrompts[name])) continue;   // 已有完整外观 → 冻结
+        S.artPrompts[name] = tags;
+        markSource(name, 'memory');
+        changed = true;
     }
     // 主角（user）：柏宝书 protagonist 没有 name，用酒馆里存的 userName
     const pro = snap.protagonist;
     const me = String(S.userName || S.user || '').trim();
     if (pro && me && writable(me)) {
         const tags = (typeof pro.tags === 'string' && pro.tags.trim()) || looksFromMemory({ ...pro, gender: pro.gender });
-        if (tags && S.artPrompts[me] !== tags) {
+        if (tags && S.artPrompts[me] !== tags && !richEnough(S.artPrompts[me])) {
             S.artPrompts[me] = tags;
             markSource(me, 'memory');
             changed = true;

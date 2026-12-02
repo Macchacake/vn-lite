@@ -21,7 +21,7 @@ const listeners = new Set();
 
 // 素材缓存版本：改了提示词结构 / 出图尺寸 / 透明底做法就 +1，
 // 旧图会整体作废，避免用户看到上一版留下的废图。
-const ART_VER = 6;   // v6: 素材按对话隔离 + 图片下载到手机本地（IndexedDB）
+const ART_VER = 7;   // v7: 换 Anima 新画风（更清晰的线条/上色），旧图整体作废重画
 
 export function init(settings) {
     S = settings;
@@ -119,6 +119,14 @@ export function peek(kind, key) {
     // 先查当前对话（带前缀），再查无前缀的旧缓存（兼容升级前的记录）
     const rec = bucket[scoped(key)] || bucket[key];
     return rec ? viewUrl(rec) : null;
+}
+
+// 只取远程地址（ComfyUI /view）：本地 blob 失效时的第二条命。
+export function remoteSrc(kind, key) {
+    if (!S) return null;
+    const bucket = cacheOf(kind);
+    const rec = bucket[scoped(key)] || bucket[key];
+    return rec ? remoteUrl(rec) : null;
 }
 
 function store(kind, key, res, prompt) {
@@ -320,7 +328,8 @@ export function charPrompt(name) {
     }
     // 幕布放最后，权重最低，尽量少干扰人物和画风。
     // 质量词由 sd.js 统一前置，这里只管构图 / 外观 / 画风 / 幕布。
-    return joinTags([SOLO_LOCK, tpl, hint, tail, bgTag]);
+    // 顺序按 Anima 官方建议：数量/单人 → 角色外观 → 构图 → 画风 → 幕布
+    return joinTags([SOLO_LOCK, hint, 'detailed face', tpl, tail, bgTag]);
 }
 
 export function charNeg(name) {
@@ -485,9 +494,11 @@ export async function cg(prompt) {
     const hit = peek('cg', prompt);
     if (hit) return { url: hit };
     if (!S || !S.sdOn) return null;
-    const res = await generateCG(prompt, S, { w: SIZE.cg[0], h: SIZE.cg[1], negative: styleOf(S).preset.neg });
+    // CG 要和立绘同一套画风，否则「插画」和「人物」像两个游戏拼起来的。
+    const pos = joinTags([prompt, 'cinematic composition, detailed background, anime illustration', styleOf(S).tail]);
+    const res = await generateCG(pos, S, { w: SIZE.cg[0], h: SIZE.cg[1], negative: styleOf(S).preset.neg });
     if (!res) return null;
-    if (res.base && res.filename) store('cg', prompt, res, prompt);
+    if (res.base && res.filename) store('cg', prompt, res, pos);
     return { url: res.url };
 }
 

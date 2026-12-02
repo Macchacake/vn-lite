@@ -27,6 +27,7 @@ import * as gallery from './src/gallery.js';
 import * as session from './src/session.js';
 import * as memory from './src/memory.js';
 import { parseMessage, resetLearned } from './src/parser.js';
+import { guessScene } from './src/assets.js';
 import * as looks from './src/looks.js';
 import { openTheater, closeTheater, appendTheater, isOpen } from './src/theater.js';
 import { buildProtocol } from './src/protocol.js';
@@ -134,12 +135,16 @@ function absorbLooks(script) {
     let changed = false;
     for (const [name, tags] of Object.entries(script.looks)) {
         const cur = S.artPrompts[name];
+        // 外观一旦定下来就冻结：同一个人每幕换一套长相，正是「立绘不像本人」的根源。
+        // 只有在「原来信息太少（<3 个标签）」时才允许被更完整的覆盖一次。
+        if (cur && String(cur).split(',').filter(x => x.trim()).length >= 3) continue;
+        if (cur === tags) continue;
         const autoOwned = S.lookAuto[name] === true || S.lookSource[name] === 'memory' || S.lookSource[name] === 'auto';
         if (cur && !autoOwned) continue;
-        if (cur === tags) continue;
         S.artPrompts[name] = tags;
         S.lookAuto[name] = true;
         S.lookSource[name] = 'auto';
+        // 只有「真的换了一张脸」才作废旧立绘，避免每幕重画
         if (S.artCache && S.artCache.char) delete S.artCache.char[name];
         changed = true;
     }
@@ -288,6 +293,49 @@ function lastAiMsg() {
 // 柏宝书每楼生图提示词：读取与「摘要迟到」回填都在 src/bbs.js
 
 
+// ---------- 场景兜底 ----------
+// 模型偶尔整段不写 [scene:]（尤其换成别的预设/别的剧情推进插件之后）：
+// 这时候舞台会只剩内置渐变底，一张背景都不出。这里补一个场景，
+// 优先用柏宝书记住的「当前地点」，其次用正文关键词猜。
+function ensureScene(script) {
+    if (!script || !Array.isArray(script.segments) || !script.segments.length) return script;
+    if (script.segments.some(s => s.t === 'dir' && s.scene)) return script;
+    let cat = String(script.scene || '').trim();
+    if (!cat) {
+        try {
+            const api = globalThis.STBaiBaiBook;
+            const snap = api && typeof api.getSnapshot === 'function' ? api.getSnapshot() : null;
+            cat = String((snap && snap.state && snap.state.location) || '').trim();
+        } catch (e) { /* 柏宝书没装就算了 */ }
+    }
+    if (!cat) {
+        const txt = script.segments.map(s => s.text || '').join(' ');
+        cat = guessScene(txt) || '室内';
+    }
+    script.segments.unshift({ t: 'dir', scene: cat.slice(0, 12) });
+    script.sceneAuto = true;
+    return script;
+}
+
+// ---------- 协议自愈 ----------
+// 模型有时整条回复一个标签都不给（换了预设、别的插件抢了系统提示词都会这样）。
+// 一旦发现，就在下一轮用「紧跟最后一条消息」的强注入再提醒一次，
+// 比只把协议放在系统提示里管用得多。
+const PROTOCOL_REMIND = [
+    '【演出格式提醒】上一条回复没有按格式输出，画面因此是空的。',
+    '这一条必须严格遵守：每一段用方括号标签独占一行开头 ——',
+    '[scene:场景]、[char:角色名|表情]、[cg:英文画面描述]（每幕至少 1 条）、[choice:行动A|行动B|行动C] 收尾。',
+    '正文照常写，标签单独成行，不要包进代码块。',
+].join('\n');
+let _offProtocol = false;
+function refreshProtocolReminder() {
+    try {
+        const S = settings.get();
+        const on = S.enabled && S.mode === 'protocol';
+        setExtensionPrompt(PROTOCOL_KEY + 'Remind', on && _offProtocol ? PROTOCOL_REMIND : '', 1, 1);
+    } catch (e) { /* 老版本酒馆没有 IN_CHAT 也不影响主流程 */ }
+}
+
 // 返回 true 表示「确实追加了一幕」，false 表示没有新东西
 function appendLatestToTheater() {
     const hit = lastAiMsg();
@@ -297,6 +345,10 @@ function appendLatestToTheater() {
     const S = settings.get();
     const script = parseMessage(hit.msg.mes, getCtxInfo({ autoChoice: !!S.autoChoice }));
     if (!script || !script.usable) return false;
+    // 这一楼有没有按协议写标签 → 决定下一轮要不要补提醒
+    const hadTags = /\[(scene|char|cg|choice|bgm|input)\s*[:：]/i.test(String(hit.msg.mes || ''));
+    if (hadTags === _offProtocol) { _offProtocol = !hadTags; refreshProtocolReminder(); }
+    ensureScene(script);
     absorbLooks(script);
     try { bbs.apply(script, hit.id); } catch (e) { /* 柏宝书提示词异常不影响演出 */ }
     // 兜底：万一没收到柏宝书的变更广播，下一幕开始时也把上一幕欠的提示词补一次
@@ -346,7 +398,7 @@ function buildTheaterItems() {
         // 只有最后一幕补兜底行动项，历史幕保持原样
         const last = k === recent.length - 1;
         const script = parseMessage(chat[recent[k]].mes, getCtxInfo({ autoChoice: last && !!S.autoChoice }));
-        if (script && script.usable) { absorbLooks(script); items.push({ script, title: name2 || '演出' }); }
+        if (script && script.usable) { ensureScene(script); absorbLooks(script); items.push({ script, title: name2 || '演出' }); }
     }
     const names = [];
     for (const it of items) names.push(...scriptCharNames(it.script));
@@ -456,6 +508,7 @@ async function init() {
 
     // 协议注入（扩展加载即生效）
     applyProtocolInjection();
+    refreshProtocolReminder();
 
     // 柏宝书的画面方案总是迟到一轮（下一轮生成时才摘上一楼）：订阅它的变更广播做回填
     bbs.bind();
@@ -468,7 +521,7 @@ async function init() {
     waitForWandButton();
 
     // 生成中标记：生成结束后把最新回复追加为文游新幕
-    eventSource.on(event_types.GENERATION_STARTED, () => { generating = true; });
+    eventSource.on(event_types.GENERATION_STARTED, () => { generating = true; refreshProtocolReminder(); });
     eventSource.on(event_types.GENERATION_ENDED, () => {
         generating = false;
         _sending = false;   // 一次请求结束，解除连点保护

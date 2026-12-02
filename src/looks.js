@@ -58,6 +58,8 @@ const HAIR_STYLE = [
 // 显著特征
 const TRAIT = [
     [/虎牙|尖牙/, 'fangs'],
+    [/黑框眼镜|黑边眼镜|黑色镜框/, 'black-framed glasses'],
+    [/细框眼镜|金丝眼镜|银框眼镜/, 'thin-framed glasses'],
     [/眼镜/, 'glasses'],
     [/刘海/, 'bangs'],
     [/辫子/, 'braid'],
@@ -65,23 +67,27 @@ const TRAIT = [
     [/绷带/, 'bandages'],
     [/耳环|耳饰/, 'earrings'],
     [/项链|挂坠/, 'necklace'],
+    [/胡茬|青胡渣/, 'stubble'],
+    [/美人痣|泪痣/, 'mole under eye'],
 ];
 // 服装（柏宝书的 npc.outfit / protagonist.outfit 常写这些）
 const OUTFIT = [
     [/风衣|大衣/, 'trench coat'],
     [/和服|浴衣/, 'kimono'],
     [/制服/, 'uniform'],
-    [/西装|正装/, 'suit'],
+    [/西装|正装|西服/, 'suit'],
+    [/领带/, 'necktie'],
+    [/衬衫/, 'shirt'],
+    [/毛衣/, 'sweater'],
+    [/卫衣|连帽/, 'hoodie'],
     [/盔甲|铠甲/, 'armor'],
     [/斗篷|披风/, 'cape'],
     [/连衣裙|长裙/, 'dress'],
     [/旗袍/, 'qipao'],
     [/道袍|道服|宗门服饰/, 'chinese robes'],
-    [/卫衣|连帽/, 'hoodie'],
-    [/毛衣/, 'sweater'],
-    [/衬衫/, 'shirt'],
     [/短裙/, 'skirt'],
     [/牛仔裤/, 'jeans'],
+    [/职业装|通勤装/, 'office lady, pencil skirt, blouse'],
 ];
 // 体型
 const BUILD = [
@@ -96,6 +102,14 @@ function pick(list, text, out) {
     for (const [re, tag] of list) {
         if (re.test(text) && !out.includes(tag)) out.push(tag);
     }
+}
+
+// 收尾：去掉互相冗余的标签（有「黑框眼镜」就别再留一个泛化的「眼镜」）
+function tidyTags(out) {
+    const set = new Set(out);
+    if (set.has('black-framed glasses') || set.has('thin-framed glasses')) set.delete('glasses');
+    if (set.has('medium length hair')) set.delete('long hair');
+    return [...set];
 }
 
 /**
@@ -138,7 +152,7 @@ export function looksFromCard(card) {
 
     // 至少要性别 + 一个外观特征，才算可用
     if (parts.length < 2) return null;
-    return [...new Set(parts)].join(', ');
+    return tidyTags(parts).join(', ');
 }
 
 /**
@@ -149,6 +163,31 @@ export function looksFromCard(card) {
  */
 export function looksFromMemory(person) {
     if (!person || typeof person !== 'object') return null;
+
+    // ① 柏宝书 1.3.6+ 会直接给英文 Danbooru 标签（tags），这是最准的一路：
+    //    它由摘要模型看着人设写，不会被中文关键词表吃掉细节（眼镜/瞳色/西装都能留住）。
+    const rawTags = typeof person.tags === 'string' ? person.tags.trim() : '';
+    if (rawTags) {
+        const t = rawTags
+            .replace(/[，、；;|\/]+/g, ',')
+            .split(',')
+            .map(x => x.trim().toLowerCase())
+            .filter(Boolean);
+        // 去重 + 去掉会和立绘模板打架的构图词
+        const bad = new Set(['solo', 'full body', 'standing', 'simple background', 'white background',
+            'transparent background', 'multiple views', 'character sheet', 'looking at viewer']);
+        const seen = new Set();
+        const out = [];
+        for (const x of t) { if (!bad.has(x) && !seen.has(x)) { seen.add(x); out.push(x); } }
+        if (out.length >= 2) {
+            // 性别标签归一化
+            const g = out.find(x => x === '1boy' || x === '1girl' || x === 'male' || x === 'female');
+            if (g === 'male') out[out.indexOf('male')] = '1boy';
+            if (g === 'female') out[out.indexOf('female')] = '1girl';
+            return out.join(', ');
+        }
+    }
+
     const pieces = [person.desc, person.appearance, person.outfit, person.title]
         .filter(Boolean).join('，');
     if (!pieces) return null;
@@ -182,7 +221,7 @@ export function looksFromMemory(person) {
     else if (/成年|2\d\s*岁|职场|社会人/.test(atext)) out.push('adult');
 
     if (out.length < 2) return null;
-    return [...new Set(out)].join(', ');
+    return tidyTags(out).join(', ');
 }
 
 /**

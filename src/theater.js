@@ -239,7 +239,11 @@ function openTheater(items, envFactory, opts = {}) {
         titleEl.textContent = items[i].title || `第 ${i + 1} 幕`;
         // 提前把这一幕要用的背景 / 立绘 / 物品图排进生成队列
         try { prefetchArt(items[i].script); } catch (e) { /* 预生成失败不影响演出 */ }
-        const stageEnv = Object.assign({}, env, { onEnd: handleStageEnd });
+        const stageEnv = Object.assign({}, env, {
+            onEnd: handleStageEnd,
+            hasNextScene: () => idx + 1 < items.length,
+            goNextScene: () => { if (idx + 1 < items.length) load(idx + 1); },
+        });
         stage = createStage(items[i].script, stageEnv);
         slot.appendChild(stage.el);
         stage.next();

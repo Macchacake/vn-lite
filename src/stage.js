@@ -9,7 +9,7 @@
 import { sceneBG, weatherOf, silhouetteURI } from './assets.js';
 import { parseMessage } from './parser.js';
 import { bgm } from './bgm.js';
-import { peek as peekArt, onReady as onArtReady, portraitAlpha, ensure as ensureArt, charPrompt, charNeg } from './art.js';
+import { peek as peekArt, onReady as onArtReady, portraitAlpha, ensure as ensureArt, charPrompt, charNeg, remoteSrc } from './art.js';
 import { SIZE } from './styles.js';
 import { applyChroma } from './chroma.js';
 import { renderChoices, renderQTE, renderDice, renderInput } from './minigame.js';
@@ -176,8 +176,14 @@ function createStage(script, env) {
         img.dataset.gen = r.gen ? '1' : '0';
         img.dataset.alpha = r.alpha ? '1' : '0';
         img.src = r.src;
-        // 图挂了（ComfyUI 重启 / 文件被清）→ 退回剪影，别留一个破图标
+        // 图挂了（本地 blob 失效 / ComfyUI 重启 / 文件被清）→ 先试远程地址，再退剪影
         img.addEventListener('error', () => {
+            const stage = img.dataset.retry || '';
+            if (stage === '') {
+                img.dataset.retry = '1';
+                const remote = remoteSrc('char', name);
+                if (remote && remote !== img.src) { img.src = remote; return; }
+            }
             if (img.dataset.fellback) return;
             img.dataset.fellback = '1';
             img.dataset.gen = '0'; img.dataset.alpha = '0';
@@ -468,6 +474,15 @@ function createStage(script, env) {
         textEl.textContent = '—— 剧终 ——';
         const row = document.createElement('div');
         row.className = 'vnl-endrow';
+        // 后面还有排队的新幕（AI 刚回复完）→ 给一个明确的入口，
+        // 不用退出剧场再进来才看得到新剧情。
+        if (typeof env.hasNextScene === 'function' && env.hasNextScene()) {
+            const nx = document.createElement('button');
+            nx.className = 'vnl-endbtn vnl-endbtn-primary';
+            nx.textContent = '▶ 下一幕';
+            nx.addEventListener('click', e => { e.stopPropagation(); env.goNextScene && env.goNextScene(); });
+            row.appendChild(nx);
+        }
         const replay = document.createElement('button');
         replay.className = 'vnl-endbtn'; replay.textContent = '↻ 重播';
         replay.addEventListener('click', e => { e.stopPropagation(); restart(); });

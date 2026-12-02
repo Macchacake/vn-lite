@@ -278,7 +278,14 @@ const NEG_BASE = [
 const ANIMA_NEG = [
     'worst quality, low quality, score_1, score_2, score_3, artist name',
     'blurry, jpeg artifacts, chromatic aberration',
+    // 官方没写但实测必加：Anima 很爱在角落签名 / 加白边
+    'watermark, signature, username, text, logo, white border, letterbox',
+    'bad hands, extra fingers, fused fingers, missing fingers',
 ].join(', ');
+
+// Anima 官方推荐正向前缀（README：masterpiece, best quality, score_7, safe）
+// 另外补 very aesthetic / absurdres / newest —— 这三个人类评分标签能把画面从「灰蒙蒙」拉到「清亮」
+const ANIMA_POS = 'masterpiece, best quality, score_7, very aesthetic, absurdres, newest, ';
 
 // 抠图挂尾：把解码出的图接到抠图节点，再存盘。
 // 两种抠图节点都输出「前景掩膜」（1=人，0=背景），JoinImageWithAlpha 的 alpha 是「透明度」，所以先取反。
@@ -313,7 +320,7 @@ function buildAnimaWorkflow(model, prompt, opts, assets, seed) {
     if (!clip || !vae) {
         throw new Error('Anima 缺少配套文本编码器或 VAE（需要 qwen_3_06b_base + qwen_image_vae）');
     }
-    const pos = 'masterpiece, best quality, score_7, highres, ' + prompt;
+    const pos = ANIMA_POS + prompt;
     const neg = [opts.negative, ANIMA_NEG].filter(Boolean).join(', ');
     const W = Number(opts.w) || 768;
     const H = Number(opts.h) || 1152;
@@ -322,7 +329,7 @@ function buildAnimaWorkflow(model, prompt, opts, assets, seed) {
         '40': { class_type: 'ModelSamplingAuraFlow', inputs: { model: ['4', 0], shift: 3.0 } },
         '41': { class_type: 'CLIPLoader', inputs: { clip_name: clip, type: 'stable_diffusion', device: 'default' } },
         '42': { class_type: 'VAELoader', inputs: { vae_name: vae } },
-        '3': { class_type: 'KSampler', inputs: { seed, steps: 30, cfg: 4, sampler_name: 'er_sde', scheduler: 'simple', denoise: 1, model: ['40', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
+        '3': { class_type: 'KSampler', inputs: { seed, steps: 30, cfg: 4.5, sampler_name: 'er_sde', scheduler: 'simple', denoise: 1, model: ['40', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
         '5': { class_type: 'EmptyLatentImage', inputs: { width: W, height: H, batch_size: 1 } },
         '6': { class_type: 'CLIPTextEncode', inputs: { text: pos, clip: ['41', 0] } },
         '7': { class_type: 'CLIPTextEncode', inputs: { text: neg, clip: ['41', 0] } },

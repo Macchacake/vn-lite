@@ -7,9 +7,9 @@
 export const STYLE_PRESETS = {
     otome: {
         label: '乙女向（女性向恋爱游戏）',
-        desc: '细腻描边 + 柔光 + 闪粉，男性角色清秀俊美',
-        tail: 'delicate lineart, soft gradient shading, pastel color palette, sparkle, floating particles, bokeh, backlighting, romantic atmosphere, beautiful detailed eyes, elegant',
-        neg: 'harsh shadows, gritty, muscular, ugly, deformed',
+        desc: '干净线条 + 顺滑上色 + 高光，人物清秀、颜色干净（Anima 实测最好看的一档）',
+        tail: 'anime style, clean lineart, soft cel shading, hair highlight, detailed eyes, detailed face, delicate facial features, gentle color palette, rim light, romantic lighting',
+        neg: 'harsh shadows, gritty, muscular, ugly, deformed, washed out, flat shading, dull colors',
     },
     shoujo: {
         label: '少女漫（网点漫画）',
@@ -19,9 +19,9 @@ export const STYLE_PRESETS = {
     },
     cel: {
         label: '赛璐璐动画（番剧截图）',
-        desc: '平涂、清晰描边、颜色鲜艳，像 TV 动画截图',
-        tail: 'cel shading, flat color, clean lineart, anime screencap, vibrant colors, sharp shadows, tv anime, official art',
-        neg: 'painterly, sketch, rough lines',
+        desc: '平涂 + 清晰描边 + 干净高光，像 TV 动画截图',
+        tail: 'anime screencap, cel shading, flat color, clean thick lineart, vibrant colors, sharp shadows, tv anime, official art, detailed eyes',
+        neg: 'painterly, sketch, rough lines, blurry',
     },
     webtoon: {
         label: '韩系条漫（网漫）',
@@ -100,9 +100,10 @@ export function stripBgTags(tail) {
         .join(', ');
 }
 
-// 出图尺寸（Animagine XL 官方推荐比例）
+// 出图尺寸：Anima 官方建议约 1MP（1024²/896×1152/832×1216），
+// 超出太多会糊、太小人物细节不够。
 export const SIZE = {
-    char: [768, 1344],   // 4:7 竖长条 —— 全身立绘
+    char: [832, 1216],   // 2:3 竖幅 —— 全身立绘（比 768×1344 更不容易裁脚，脸也更大）
     bg: [1216, 832],     // 3:2 横图
     item: [1024, 1024],  // 1:1 图标
     cg: [1216, 832],
