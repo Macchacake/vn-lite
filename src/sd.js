@@ -318,7 +318,7 @@ function buildAnimaWorkflow(model, prompt, opts, assets, seed) {
     const W = Number(opts.w) || 768;
     const H = Number(opts.h) || 1152;
     const wf = {
-        '4': { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: 'default' } },
+        '4': { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: opts.weightDtype || 'default' } },
         '40': { class_type: 'ModelSamplingAuraFlow', inputs: { model: ['4', 0], shift: 3.0 } },
         '41': { class_type: 'CLIPLoader', inputs: { clip_name: clip, type: 'stable_diffusion', device: 'default' } },
         '42': { class_type: 'VAELoader', inputs: { vae_name: vae } },

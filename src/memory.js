@@ -135,7 +135,8 @@ export function syncNow() {
     for (const npc of (Array.isArray(snap.npcs) ? snap.npcs : [])) {
         const name = String(npc.name || '').trim();
         if (!name || !writable(name)) continue;
-        const tags = looksFromMemory(npc);
+        // 柏宝书 1.3.6+ 会直接给出英文外观标签(它看过正文和档案,比关键词抽取准得多)
+        const tags = (typeof npc.tags === 'string' && npc.tags.trim()) || looksFromMemory(npc);
         if (tags && S.artPrompts[name] !== tags) {
             S.artPrompts[name] = tags;
             if (markSource(name, 'memory')) { /* 来源变了 */ }
@@ -146,7 +147,7 @@ export function syncNow() {
     const pro = snap.protagonist;
     const me = String(S.userName || S.user || '').trim();
     if (pro && me && writable(me)) {
-        const tags = looksFromMemory({ ...pro, gender: pro.gender });
+        const tags = (typeof pro.tags === 'string' && pro.tags.trim()) || looksFromMemory({ ...pro, gender: pro.gender });
         if (tags && S.artPrompts[me] !== tags) {
             S.artPrompts[me] = tags;
             markSource(me, 'memory');

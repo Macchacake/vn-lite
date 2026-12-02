@@ -218,6 +218,17 @@ const SCENE_KW_EN = [
 
 export function scenePrompt(cat) {
     const key = String(cat || '').trim();
+    // 柏宝书每楼摘要产出的「新场景」英文提示词：比中文关键词猜场景准得多，
+    // 优先用它（背景缓存 key 仍是场景名，重画时由 index.js 负责清旧图）。
+    const bbsBg = (S && S.bbsBg && S.bbsBg[key]) || '';
+    if (bbsBg) {
+        return joinTags([
+            'scenery only, pure background, no people, no humans, no character, no face, no figure',
+            bbsBg,
+            'no people, highly detailed',
+            bgTail(),
+        ]);
+    }
     // 记忆插件（柏宝书）提供的地点描述：优先于场景名做关键词匹配。
     // 例：地点「归雁客栈」在记忆里写着「木制二层客栈，红灯笼，热闹大堂」，
     // 用这段描述抽标签比光看名字更贴合剧情实际场景。

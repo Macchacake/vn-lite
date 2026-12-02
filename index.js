@@ -276,6 +276,52 @@ function lastAiMsg() {
     return null;
 }
 
+// ---------- 柏宝书每楼生图提示词 ----------
+// 柏宝书 1.3.6+ 在每楼摘要里产出 images{cg,bg,items}，通过 getFloorImages(mesid) 读取。
+// 用法：新场景的英文提示词直接顶掉关键词猜场景；CG 提示词丢进图集自动出图（不打断演出节奏）。
+function bbsFloorImages(mesid) {
+    try {
+        const api = globalThis.STBaiBaiBook;
+        if (!api || typeof api.getFloorImages !== 'function') return null;
+        return api.getFloorImages(mesid);
+    } catch (e) {
+        return null;   // 柏宝书没装/没就绪/这楼没摘要：静默跳过
+    }
+}
+
+let _cgChain = Promise.resolve();
+
+function applyFloorImages(script, mesid) {
+    const plan = bbsFloorImages(mesid);
+    if (!plan) return;
+    const S = settings.get();
+
+    // 1) 背景：把英文提示词挂到本幕出现的场景上，缓存清掉让它按新提示词重画
+    if (plan.bg && plan.bg.prompt) {
+        if (!S.bbsBg) S.bbsBg = {};
+        let changed = false;
+        for (const seg of script.segments || []) {
+            if (seg.t !== 'dir' || !seg.scene) continue;
+            if (S.bbsBg[seg.scene] === plan.bg.prompt) continue;
+            S.bbsBg[seg.scene] = plan.bg.prompt;
+            if (S.artCache && S.artCache.bg) delete S.artCache.bg[seg.scene];
+            changed = true;
+        }
+        if (changed) settings.save();
+    }
+
+    // 2) CG：串行排队生成，进图集；演出一结束用户就能在图集里看到
+    if (!S.bbsCg || !S.sdOn || !S.autoArt) return;
+    const list = Array.isArray(plan.cg) ? plan.cg.slice(0, 4) : [];
+    for (const it of list) {
+        const prompt = it && it.prompt;
+        if (!prompt) continue;
+        _cgChain = _cgChain
+            .then(() => art.cg(prompt))
+            .catch(() => {});
+    }
+}
+
 // 返回 true 表示「确实追加了一幕」，false 表示没有新东西
 function appendLatestToTheater() {
     const hit = lastAiMsg();
@@ -286,6 +332,7 @@ function appendLatestToTheater() {
     const script = parseMessage(hit.msg.mes, getCtxInfo({ autoChoice: !!S.autoChoice }));
     if (!script || !script.usable) return false;
     absorbLooks(script);
+    try { applyFloorImages(script, hit.id); } catch (e) { /* 柏宝书提示词异常不影响演出 */ }
     const added = appendTheater(script, name2 || '演出');
     ensureLooks(scriptCharNames(script), [script]);
     try { art.prefetch(script); } catch (e) { /* 预生成失败不影响演出 */ }
