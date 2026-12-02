@@ -21,7 +21,7 @@ const listeners = new Set();
 
 // 素材缓存版本：改了提示词结构 / 出图尺寸 / 透明底做法就 +1，
 // 旧图会整体作废，避免用户看到上一版留下的废图。
-const ART_VER = 7;   // v7: 换 Anima 新画风（更清晰的线条/上色），旧图整体作废重画
+const ART_VER = 8;   // v8: 修「本地旧图冒充新图」——本地图 id 带版本号，升版即失效
 
 export function init(settings) {
     S = settings;
@@ -30,6 +30,9 @@ export function init(settings) {
         S.gallery = [];
         S.artVer = ART_VER;
         saveSettings();
+        // 本地 IndexedDB 里的图也一起清掉：否则同一 key 的旧图会顶着新记录显示出来
+        try { localstore.clearChat(getChatKey()); } catch (e) { /* ignore */ }
+        clearChromaCache();
         console.log('[VN-Lite] 素材缓存已按新版本重建');
     }
     refreshMatte();
@@ -84,11 +87,17 @@ function cacheOf(kind) {
 export function viewUrl(rec) {
     if (!rec || !rec.filename) return null;
     // 本地优先：图已经下载到手机，直接给 blob URL。隧道关掉、ComfyUI 关掉、
-    // 换了公网地址，图都还在。localId 是按对话隔离的稳定 key。
-    const localId = rec.localId || (rec.kind && rec.key ? scoped(rec.kind + '|' + rec.key) : null);
+    // 换了公网地址，图都还在。localId 是按对话隔离的稳定 key（带素材版本号）。
+    const localId = rec.localId || (rec.kind && rec.key ? localIdOf(rec.kind, rec.key) : null);
     const local = localId ? localstore.peekUrl(localId) : null;
     if (local) return local;
     return remoteUrl(rec);
+}
+
+// 本地图 id：对话 + 素材版本 + 类型 + key。
+// 版本号进 id 是为了「换了画风/改了提示词后，绝不能让上一版的图顶上来」。
+function localIdOf(kind, key) {
+    return scoped('v' + ART_VER + '|' + kind + '|' + key);
 }
 
 // 远程地址（ComfyUI /view）：本地没有副本时用。
@@ -132,7 +141,7 @@ export function remoteSrc(kind, key) {
 function store(kind, key, res, prompt) {
     // 素材 key 带上当前对话前缀 → 不同对话的同名场景/角色各存各的
     const scopedKey = scoped(key);
-    const localId = scoped(kind + '|' + key);
+    const localId = localIdOf(kind, key);
     const rec = {
         base: res.base, filename: res.filename,
         subfolder: res.subfolder || '', type: res.type || 'output',
@@ -147,12 +156,16 @@ function store(kind, key, res, prompt) {
     if (keys.length > 240) for (const k of keys.slice(0, keys.length - 240)) delete m[k];
     saveSettings();
     addToGallery({ kind, key, prompt, ...rec });
-    emit(kind, key, viewUrl(rec));
 
-    // 后台把图下载到手机本地（不阻塞演出）。失败也没关系，退回远程地址。
+    // 先报到远程地址：这一刻本地可能还躺着同 id 的旧图，绝不能让它顶上来。
     const remote = remoteUrl(rec);
+    emit(kind, key, remote || viewUrl(rec));
+
+    // 本地副本：先删旧的，再下新的（删完再下，避免旧 blob 覆盖新图）
     if (remote) {
-        localstore.saveFromUrl(localId, remote, { kind, key, prompt, chatId: getChatKey() })
+        localstore.remove(localId)
+            .catch(() => {})
+            .then(() => localstore.saveFromUrl(localId, remote, { kind, key, prompt, chatId: getChatKey() }))
             .then(() => emit(kind, key, viewUrl(rec)))  // 下载完成 → 舞台换成 blob URL
             .catch(() => { /* 静默降级：继续用远程地址 */ });
     }

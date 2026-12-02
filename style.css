@@ -103,7 +103,11 @@
     height: calc(100% - 20px);
     max-width: 100%;
     object-fit: contain;
-    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+    /* 不要 filter / mask：安卓 WebView 对「大图 + 滤镜」的合成会失败，
+       整张立绘退化成一块半透明灰块（vnl_char_*.png 832×1216 必现）。 */
+    filter: none !important;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
 }
 .vnl-sprite .vnl-sname {
     font-size: 11px;
@@ -1010,9 +1014,9 @@
     border-radius: 14px 14px 8px 8px;
     border: 1px solid rgba(170, 195, 240, 0.22);
     box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
-    filter: none;
-    -webkit-mask-image: none;
-    mask-image: none;
+    filter: none !important;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
 }
 .vnl-map-prompt-row td { padding: 2px 0 10px; }
 .vnl-map-prompt-row input {
@@ -1027,9 +1031,10 @@
     border: 0;
     border-radius: 0;
     box-shadow: none;
-    -webkit-mask-image: none;
-    mask-image: none;
-    filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.55));
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+    /* 同样不能用 filter —— 见上面的说明 */
+    filter: none !important;
 }
 
 /* ---------- 兜底行动项提示 ---------- */
@@ -1278,8 +1283,7 @@
     border-top: 1px solid rgba(150, 175, 220, 0.18);
 }
 
-/* --- 立绘：底部投影，站地感 --- */
-.vnl-sprite img { filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.5)); }
+/* --- 立绘：不用 filter 投影（安卓 WebView 会把大图合成成灰块） --- */
 
 /* --- 设置面板分段导航（横向滑动，点一下滚到对应块） --- */
 .vnl-set-nav {

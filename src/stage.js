@@ -7,6 +7,7 @@
 // ============================================
 
 import { sceneBG, weatherOf, silhouetteURI } from './assets.js';
+import { report, shortSrc } from './dbg.js';
 import { parseMessage } from './parser.js';
 import { bgm } from './bgm.js';
 import { peek as peekArt, onReady as onArtReady, portraitAlpha, ensure as ensureArt, charPrompt, charNeg, remoteSrc } from './art.js';
@@ -140,6 +141,7 @@ function createStage(script, env) {
                 img.src = url;
                 img.dataset.gen = '1';
                 img.dataset.alpha = portraitAlpha() ? '1' : '0';
+                report('sprite-art-ready', { name: key, src: shortSrc(url) });
                 maybeChroma(img, url, portraitAlpha());
             }
         }
@@ -176,8 +178,13 @@ function createStage(script, env) {
         img.dataset.gen = r.gen ? '1' : '0';
         img.dataset.alpha = r.alpha ? '1' : '0';
         img.src = r.src;
+        report('sprite', { name, src: shortSrc(r.src), gen: r.gen, alpha: r.alpha });
+        img.addEventListener('load', () => report('sprite-load', {
+            name, nw: img.naturalWidth, nh: img.naturalHeight, src: shortSrc(img.src),
+        }));
         // 图挂了（本地 blob 失效 / ComfyUI 重启 / 文件被清）→ 先试远程地址，再退剪影
         img.addEventListener('error', () => {
+            report('sprite-error', { name, src: shortSrc(img.src), retry: img.dataset.retry || '' });
             const stage = img.dataset.retry || '';
             if (stage === '') {
                 img.dataset.retry = '1';
