@@ -521,7 +521,10 @@ export async function cg(prompt) {
     // CG 要和立绘同一套画风，否则「插画」和「人物」像两个游戏拼起来的。
     const st = styleOf(S);
     const pos = joinTags([prompt, st.artist, 'cinematic composition, detailed background, anime illustration', st.tail]);
-    const res = await generateCG(pos, S, { w: SIZE.cg[0], h: SIZE.cg[1], negative: st.preset.neg, artistStyle: !!st.artist, cfg: st.preset.cfg });
+    const res = await generateCG(pos, S, {
+        w: SIZE.cg[0], h: SIZE.cg[1], negative: st.preset.neg, artistStyle: !!st.artist,
+        cfg: st.preset.cfg, sampler: st.preset.sampler, sched: st.preset.sched, steps: st.preset.steps,
+    });
     if (!res) return null;
     if (res.base && res.filename) store('cg', prompt, res, pos);
     return { url: res.url };
