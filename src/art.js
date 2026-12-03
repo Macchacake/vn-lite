@@ -400,6 +400,10 @@ export function ensure(kind, key, prompt, opts = {}) {
             negative: opts.negative || '',
             // 画风自带的 CFG（硬边平涂那类要 7 才够硬；不写就沿用 4.5）
             cfg: styleOf(S).preset.cfg,
+            // 采样器 / 调度器 / 步数也允许预设覆盖：平涂海报只有 dpmpp_2m_sde + beta 才出硬边
+            sampler: styleOf(S).preset.sampler,
+            sched: styleOf(S).preset.sched,
+            steps: styleOf(S).preset.steps,
             transparent: !!opts.transparent,
             keyColor: opts.keyColor || 'green',
             // 当前画风是否靠画师标签：sd.js 要据此把负向里的 "artist name" 摘掉

@@ -346,12 +346,18 @@ function buildAnimaWorkflow(model, prompt, opts, assets, seed) {
     // turbo 蒸馏版（如 Anima-2.9B-int8-turbo-merged）：latent.moe 上 1739 张的平均参数是
     // 11 步 / CFG 1.0 / euler + simple。用 30 步 CFG 4.5 跑蒸馏模型会直接糊掉。
     const turbo = /turbo/i.test(String(model));
+    // 画风预设可以带自己的采样参数（如 flatposter 必须 dpmpp_2m_sde + beta 才出硬边平涂）。
+    // turbo 是蒸馏权重，参数写死，不吃预设覆盖。
+    const steps = turbo ? 12 : (Number(opts.steps) || 30);
+    const cfg = turbo ? 1.0 : (Number(opts.cfg) || 4.5);
+    const sampler = turbo ? 'euler' : (opts.sampler || 'er_sde');
+    const scheduler = turbo ? 'simple' : (opts.sched || 'simple');
     const wf = {
         '4': { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: opts.weightDtype || 'default' } },
         '40': { class_type: 'ModelSamplingAuraFlow', inputs: { model: ['4', 0], shift: 3.0 } },
         '41': { class_type: 'CLIPLoader', inputs: { clip_name: clip, type: 'stable_diffusion', device: 'default' } },
         '42': { class_type: 'VAELoader', inputs: { vae_name: vae } },
-        '3': { class_type: 'KSampler', inputs: { seed, steps: turbo ? 12 : 30, cfg: turbo ? 1.0 : (Number(opts.cfg) || 4.5), sampler_name: turbo ? 'euler' : 'er_sde', scheduler: 'simple', denoise: 1, model: ['40', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
+        '3': { class_type: 'KSampler', inputs: { seed, steps, cfg, sampler_name: sampler, scheduler, denoise: 1, model: ['40', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
         '5': { class_type: 'EmptyLatentImage', inputs: { width: W, height: H, batch_size: 1 } },
         '6': { class_type: 'CLIPTextEncode', inputs: { text: pos, clip: ['41', 0] } },
         '7': { class_type: 'CLIPTextEncode', inputs: { text: neg, clip: ['41', 0] } },

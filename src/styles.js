@@ -99,11 +99,18 @@ export const STYLE_PRESETS = {
     // CFG 用 7：原作的 30 在本地会把画面烧成一片，7 才是这条 tag 组合的甜点。
     flatposter: {
         label: '绝区零机能风（硬边平涂）',
-        desc: '粗黑描边 + 硬边平涂 + 高饱和撞色，机能风外套/扣带/徽章，最接近那件《绝区零》双人海报的质感',
+        desc: '逐字复刻 latent.moe 那张《绝区零》双人海报的配方：pinup/poster/halftone/indian style + dpmpp_2m_sde beta + CFG 7',
         artist: '',
+        // 原配方是 30 步 / dpmpp_2m_sde + beta / CFG 30；本机 CFG 30 会烧成色块，
+        // 实测 7 是本机甜点（12 会冒出多视图拼贴，30 直接崩）。步数保持 30。
         cfg: 7,
-        tail: 'pinup (style), poster (medium), indian style, thick outlines, bold lineart, flat color, cel shading, hard shading, limited color palette, saturated colors, halftone accents, graphic design, streetwear, techwear, many straps, pouches, buckle, zipper, patch, crisp clean edges',
-        neg: 'soft shading, gradient shading, airbrush, watercolor, photorealistic, realistic, 3d, semi-realistic, muddy colors, blurry, sketch, roughness, text, english text, letters, watermark, signature, logo',
+        steps: 30,
+        sampler: 'dpmpp_2m_sde',
+        sched: 'beta',
+        tail: 'pinup (style), poster (medium), halftone, indian style, thick outlines, flat color, cel shading, saturated colors, limited color palette',
+        // 负向就是原作那段原文（压缩、假截图、玩偶小人、签名水印、错误解剖、以及一串半写实画家名），
+        // 一段一段压下来，比堆 "worst quality" 有效得多。末尾补压柔光/多视图/乱码英文。
+        neg: 'worst quality, low quality, score_1, score_2, score_3, artist name, This image suffers from low resolution and poor quality, appearing pixelated, blurry, and full of compression or jpeg artifacts. The scene is cluttered with many small figures, heads, or people in the background that look like chibi characters, dolls, or fumo dolls, surrounding the subject with a large collection of plush toys. The artwork looks like a fake anime or game screenshot with noise, errors, and scan lines, resembling something unfinished sketch with a simple, abstract, or monochrome background. The anatomy is incorrect, featuring bad proportions, bad perspective, and ugly, deformed body parts such as bad hands, bad feet, fused or missing fingers, extra limbs, and twisted or flexible deformities. The image contains four fingers, six fingers, four toes, six toes. This image contains many of the artist\'s signatures around the edges, and contains many watermarks, signatures, logos, or censorship bars like mosaics, and has an low-score AI-generated error. Draw by @Alexander Groznov, @Andrew Wyeth, @Boris Vallejo, @Entei Ryu, @Manara Milo, @Marco Turini, @Norman Rockwell, @Paulina Sadowska, @Syd Mead, @Syd Mills, @THORES Shibamoto, @chinese anime style, @renwan., soft shading, gradient shading, airbrush, photorealistic, semi-realistic, 3d, multiple views, sketch, english text',
     },
 };
 

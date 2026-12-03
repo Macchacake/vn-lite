@@ -1,0 +1,15 @@
+{
+ "tag": "exact12",
+ "cfg": 12,
+ "unet": "anima-base-v1.0.safetensors",
+ "pos": "masterpiece, best quality, amazing quality, highres, absurdres, newest, very awa, pinup \\(style\\), poster \\(medium\\), logo, game logo, (zenless zone zero's logo:1.4), 1boy, 1girl, belle \\(zenless zone zero\\), wise \\(zenless zone zero\\), shorts, shirt, sneakers, grey shorts, ..., necktie, yellow necktie, closed eyes, headphones, jacket, cardigan, pants, blush, collared shirt, sitting, black shirt, shoes, hairclip, baseball cap, cat hat, hat ornament, short hair, spoken ellipsis, open mouth, hug from behind, kneeling, hair bow, short ponytail, brother and sister, black pants, hair ornament, blue jacket, smile, white bow, siblings, grey footwear, leg warmers, blue eyes, headset, brown cardigan, long sleeves, open clothes, blue footwear, sweatdrop, open cardigan, white footwear, twins, halftone, gentle smile, indian style, aqua eyes, closed mouth, socks, blue cardigan, open collar",
+ "neg": "worst quality, low quality, score_1, score_2, score_3, artist name, This image suffers from low resolution and poor quality, appearing pixelated, blurry, and full of compression or jpeg artifacts. The scene is cluttered with many small figures, heads, or people in the background that look like chibi characters, dolls, or fumo dolls, surrounding the subject with a large collection of plush toys. The artwork looks like a fake anime or game screenshot with noise, errors, and scan lines, resembling something unfinished sketch with a simple, abstract, or monochrome background. The anatomy is incorrect, featuring bad proportions, bad perspective, and ugly, deformed body parts such as bad hands, bad feet, fused or missing fingers, extra limbs, and twisted or flexible deformities. The image contains four fingers, six fingers, four toes, six toes. This image contains many of the artist's signatures around the edges, and contains many watermarks, signatures, logos, or censorship bars like mosaics, and has an low-score AI-generated error. The character in this image has a white area above the eyes, a white forehead, and many lines on the eyelids. Draw by @Alexander Groznov, @Andrew Wyeth, @Boris Vallejo, @Entei Ryu, @Manara Milo, @Marco Turini, @Norman Rockwell, @Paulina Sadowska, @Syd Mead, @Syd Mills, @THORES Shibamoto, @chinese anime style, @renwan.",
+ "seed": 139826194503701,
+ "steps": 30,
+ "sampler": "dpmpp_2m_sde",
+ "sched": "beta",
+ "size": [
+  896,
+  1280
+ ]
+}
