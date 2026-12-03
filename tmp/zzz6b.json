@@ -1,0 +1,15 @@
+{
+ "tag": "zzz6b",
+ "cfg": 6.0,
+ "steps": 30,
+ "sampler": "dpmpp_2m_sde",
+ "sched": "beta",
+ "size": [
+  832,
+  1216
+ ],
+ "unet": "anima-base-v1.0.safetensors",
+ "pos": "masterpiece, best quality, amazing quality, highres, absurdres, newest, very awa, pinup (style), poster (medium), halftone, indian style, thick outlines, bold lineart, flat color, cel shading, hard shading, saturated colors, limited color palette, graphic design, 1girl, solo, urban streetwear, techwear, jacket, many straps, belt, pouches, buckle, zipper, patch, headphones, baseball cap, orange and blue color scheme, standing, dynamic pose, looking at viewer, full body, spread fingers, detailed eyes, smile",
+ "neg": "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, pixelated, jpeg artifacts, watermark, signature, logo, text, english text, bad hands, bad feet, extra fingers, fused fingers, missing fingers, extra limbs, bad proportions, realistic, 3d, photorealistic, gradient shading, soft shading, airbrush, sketch, multiple views, 2girls, multiple girls, duo",
+ "seed": 20261205
+}

@@ -1,0 +1,15 @@
+{
+ "tag": "zzzA",
+ "cfg": 30,
+ "steps": 30,
+ "sampler": "dpmpp_2m_sde",
+ "sched": "beta",
+ "pos": "masterpiece, best quality, amazing quality, highres, absurdres, newest, very awa, pinup (style), poster (medium), halftone, indian style, thick outlines, flat color, sharp edges, saturated colors, 1girl, solo, black hair, short ponytail, orange hoodie, grey shorts, sneakers, headphones, baseball cap, smile, standing, full body, one hand in pocket, open mouth",
+ "neg": "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, pixelated, jpeg artifacts, watermark, signature, logo, text, english text, bad hands, bad feet, extra fingers, fused fingers, missing fingers, extra limbs, bad proportions, realistic, 3d, photorealistic, gradient shading",
+ "unet": "anima-base-v1.0.safetensors",
+ "size": [
+  832,
+  1216
+ ],
+ "seed": 20261203
+}

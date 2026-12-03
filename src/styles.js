@@ -93,12 +93,17 @@ export const STYLE_PRESETS = {
         tail: 'soft painterly, muted pastel palette, textured brushwork, hand-drawn illustration, soft diffused light, storybook illustration, delicate detail, gentle shading',
         neg: 'neon, oversaturated, glossy 3d, harsh lines, high contrast',
     },
+    // 已验证配方：取自 latent.moe 那件《绝区零》双人插画的原始 tag 组合（pinup (style) +
+    // poster (medium) + halftone + indian style）。indian style 是这套「粗黑描边 + 硬边平涂」
+    // 的核心锚点，去掉它画面立刻变回普通赛璐璐；负向必须压掉柔光/渐变/写实。
+    // CFG 用 7：原作的 30 在本地会把画面烧成一片，7 才是这条 tag 组合的甜点。
     flatposter: {
-        label: '平涂海报（绝区零 / 潮流插画）',
-        desc: '参考 latent.moe 上「pinup (style) + poster (medium) + halftone」那一类：粗描边、大色块、高饱和，像手游宣传海报',
+        label: '绝区零机能风（硬边平涂）',
+        desc: '粗黑描边 + 硬边平涂 + 高饱和撞色，机能风外套/扣带/徽章，最接近那件《绝区零》双人海报的质感',
         artist: '',
-        tail: 'flat color illustration, thick outlines, bold flat colors, poster (medium), pinup (style), halftone accents, graphic design layout, high saturation, crisp cel shading, clean edges, streetwear fashion illustration, anime poster art, graphic poster',
-        neg: 'semi-realistic, photorealistic, 3d, soft gradient, muddy colors, blurry, watercolor, sketch',
+        cfg: 7,
+        tail: 'pinup (style), poster (medium), indian style, thick outlines, bold lineart, flat color, cel shading, hard shading, limited color palette, saturated colors, halftone accents, graphic design, streetwear, techwear, many straps, pouches, buckle, zipper, patch, crisp clean edges',
+        neg: 'soft shading, gradient shading, airbrush, watercolor, photorealistic, realistic, 3d, semi-realistic, muddy colors, blurry, sketch, roughness, text, english text, letters, watermark, signature, logo',
     },
 };
 

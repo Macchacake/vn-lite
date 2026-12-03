@@ -31,13 +31,13 @@ const joinTags = (list) => {
     return out.join(', ');
 };
 
-function wf(prompt, neg, prefix, seed = 20261202) {
+function wf(prompt, neg, prefix, seed = 20261202, cfg = 4.5) {
     return {
         '4': { class_type: 'UNETLoader', inputs: { unet_name: UNET, weight_dtype: 'default' } },
         '40': { class_type: 'ModelSamplingAuraFlow', inputs: { model: ['4', 0], shift: 3.0 } },
         '41': { class_type: 'CLIPLoader', inputs: { clip_name: 'qwen_3_06b_base.safetensors', type: 'stable_diffusion', device: 'default' } },
         '42': { class_type: 'VAELoader', inputs: { vae_name: 'qwen_image_vae.safetensors' } },
-        '3': { class_type: 'KSampler', inputs: { seed, steps: TURBO ? 12 : 30, cfg: TURBO ? 1.0 : 4.5, sampler_name: TURBO ? 'euler' : 'er_sde', scheduler: 'simple', denoise: 1, model: ['40', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
+        '3': { class_type: 'KSampler', inputs: { seed, steps: TURBO ? 12 : 30, cfg: TURBO ? 1.0 : cfg, sampler_name: TURBO ? 'euler' : 'er_sde', scheduler: 'simple', denoise: 1, model: ['40', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
         '5': { class_type: 'EmptyLatentImage', inputs: { width: 832, height: 1216, batch_size: 1 } },
         '6': { class_type: 'CLIPTextEncode', inputs: { text: ANIMA_POS + prompt, clip: ['41', 0] } },
         '7': { class_type: 'CLIPTextEncode', inputs: { text: joinTags([neg, MULTI_NEG]), clip: ['41', 0] } },
@@ -74,7 +74,7 @@ for (const id of ids) {
     const pos = joinTags([SOLO, HERO, p.artist, 'detailed face', TPL, p.tail]);
     const neg = joinTags([p.neg, p.artist ? '' : 'artist name', ANIMA_NEG_CORE]);
     const t0 = Date.now();
-    const pid = await submit(wf(pos, neg, 'sty_' + id + (UNET.includes('aesthetic') ? '_aes' : (TURBO ? '_turbo' : ''))));
+    const pid = await submit(wf(pos, neg, 'sty_' + id + (UNET.includes('aesthetic') ? '_aes' : (TURBO ? '_turbo' : '')), 20261202, p.cfg || 4.5));
     const files = await wait(pid);
     console.log(`[${id}] ${p.label} → ${files.join(', ')}  (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
 }

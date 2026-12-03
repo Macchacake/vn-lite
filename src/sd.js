@@ -351,7 +351,7 @@ function buildAnimaWorkflow(model, prompt, opts, assets, seed) {
         '40': { class_type: 'ModelSamplingAuraFlow', inputs: { model: ['4', 0], shift: 3.0 } },
         '41': { class_type: 'CLIPLoader', inputs: { clip_name: clip, type: 'stable_diffusion', device: 'default' } },
         '42': { class_type: 'VAELoader', inputs: { vae_name: vae } },
-        '3': { class_type: 'KSampler', inputs: { seed, steps: turbo ? 12 : 30, cfg: turbo ? 1.0 : 4.5, sampler_name: turbo ? 'euler' : 'er_sde', scheduler: 'simple', denoise: 1, model: ['40', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
+        '3': { class_type: 'KSampler', inputs: { seed, steps: turbo ? 12 : 30, cfg: turbo ? 1.0 : (Number(opts.cfg) || 4.5), sampler_name: turbo ? 'euler' : 'er_sde', scheduler: 'simple', denoise: 1, model: ['40', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
         '5': { class_type: 'EmptyLatentImage', inputs: { width: W, height: H, batch_size: 1 } },
         '6': { class_type: 'CLIPTextEncode', inputs: { text: pos, clip: ['41', 0] } },
         '7': { class_type: 'CLIPTextEncode', inputs: { text: neg, clip: ['41', 0] } },

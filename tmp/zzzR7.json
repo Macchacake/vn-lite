@@ -1,0 +1,15 @@
+{
+ "tag": "zzzR7",
+ "cfg": 7.0,
+ "steps": 30,
+ "sampler": "er_sde",
+ "sched": "simple",
+ "unet": "anima-base-v1.0.safetensors",
+ "pos": "masterpiece, best quality, amazing quality, highres, absurdres, newest, very awa, pinup (style), poster (medium), logo, game logo, halftone, indian style, 1girl, solo, pale skin, urban streetwear, techwear jacket, many straps, belt, pouches, buckle, zipper, patch, headphones, baseball cap, short ponytail, blue and orange color scheme, standing, natural hands, hand on hip, looking at viewer, full body, detailed eyes, smile, white background",
+ "neg": "worst quality, low quality, score_1, score_2, score_3, artist name, This image suffers from low resolution and poor quality, appearing pixelated, blurry, and full of compression or jpeg artifacts. The scene is cluttered with many small figures, heads, or people in the background that look like chibi characters, dolls, or fumo dolls. The artwork looks like a fake anime or game screenshot with noise, errors, and scan lines, resembling something unfinished sketch with a simple, abstract, or monochrome background. The anatomy is incorrect, featuring bad proportions, bad perspective, and ugly, deformed body parts such as bad hands, bad feet, fused or missing fingers, extra limbs, and twisted or flexible deformities. The image contains four fingers, six fingers, four toes, six toes. This image contains many of the artist's signatures around the edges, and contains many watermarks, signatures, logos, or censorship bars like mosaics, and has an low-score AI-generated error. Draw by @Alexander Groznov, @Andrew Wyeth, @Boris Vallejo, @Entei Ryu, @Manara Milo, @Marco Turini, @Norman Rockwell, @Paulina Sadowska, @Syd Mead, @Syd Mills, @THORES Shibamoto, @chinese anime style, @renwan. soft shading, gradient shading, realistic, 3d, photorealistic, english text",
+ "seed": 20261206,
+ "size": [
+  896,
+  1344
+ ]
+}

@@ -398,6 +398,8 @@ export function ensure(kind, key, prompt, opts = {}) {
         opts: {
             w: size[0], h: size[1],
             negative: opts.negative || '',
+            // 画风自带的 CFG（硬边平涂那类要 7 才够硬；不写就沿用 4.5）
+            cfg: styleOf(S).preset.cfg,
             transparent: !!opts.transparent,
             keyColor: opts.keyColor || 'green',
             // 当前画风是否靠画师标签：sd.js 要据此把负向里的 "artist name" 摘掉
@@ -515,7 +517,7 @@ export async function cg(prompt) {
     // CG 要和立绘同一套画风，否则「插画」和「人物」像两个游戏拼起来的。
     const st = styleOf(S);
     const pos = joinTags([prompt, st.artist, 'cinematic composition, detailed background, anime illustration', st.tail]);
-    const res = await generateCG(pos, S, { w: SIZE.cg[0], h: SIZE.cg[1], negative: st.preset.neg, artistStyle: !!st.artist });
+    const res = await generateCG(pos, S, { w: SIZE.cg[0], h: SIZE.cg[1], negative: st.preset.neg, artistStyle: !!st.artist, cfg: st.preset.cfg });
     if (!res) return null;
     if (res.base && res.filename) store('cg', prompt, res, pos);
     return { url: res.url };
