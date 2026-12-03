@@ -1,5 +1,9 @@
 vn-lite.zip
 
+# Civitai API key：绝不入库
+.civitai_token
+_civitai_token*
+
 # 隧道相关：令牌和运行时产物绝不入库
 tools/tunnel/token.txt
 tools/tunnel/public-url.txt
