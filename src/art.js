@@ -21,7 +21,7 @@ const listeners = new Set();
 
 // 素材缓存版本：改了提示词结构 / 出图尺寸 / 透明底做法就 +1，
 // 旧图会整体作废，避免用户看到上一版留下的废图。
-const ART_VER = 8;   // v8: 修「本地旧图冒充新图」——本地图 id 带版本号，升版即失效
+const ART_VER = 9;   // v9: 新增画师标签画风（bm94199 系），提示词结构变了
 
 export function init(settings) {
     S = settings;
@@ -247,6 +247,7 @@ export function scenePrompt(cat) {
             'scenery only, pure background, no people, no humans, no character, no face, no figure',
             bbsBg,
             'no people, highly detailed',
+            styleOf(S).artist,
             bgTail(),
         ]);
     }
@@ -282,6 +283,7 @@ export function scenePrompt(cat) {
         'scenery only, pure background, no people, no humans, no character, no face, no figure',
         base,
         'no people, anime background art, highly detailed',
+        styleOf(S).artist,
         bgTail(),
     ]);
 }
@@ -341,8 +343,9 @@ export function charPrompt(name) {
     }
     // 幕布放最后，权重最低，尽量少干扰人物和画风。
     // 质量词由 sd.js 统一前置，这里只管构图 / 外观 / 画风 / 幕布。
-    // 顺序按 Anima 官方建议：数量/单人 → 角色外观 → 构图 → 画风 → 幕布
-    return joinTags([SOLO_LOCK, hint, 'detailed face', tpl, tail, bgTag]);
+    // 顺序按 Anima 官方建议：数量/单人 → 角色外观 → 画师 → 构图 → 画风 → 幕布
+    // （画师标签决定「这张图长什么样」，放太靠后会被构图词压掉）
+    return joinTags([SOLO_LOCK, hint, st.artist, 'detailed face', tpl, tail, bgTag]);
 }
 
 export function charNeg(name) {
@@ -360,7 +363,7 @@ export function charNeg(name) {
 export function itemPrompt(name) {
     const tpl = (S && S.itemTpl) || DEFAULT_ITEM_TPL;
     const hint = (S && S.artPrompts && S.artPrompts[name]) || '';
-    return joinTags([tpl, hint, styleOf(S).tail]);
+    return joinTags([tpl, hint, styleOf(S).artist, styleOf(S).tail]);
 }
 
 // 立绘是否要求透明底（供 stage 决定是否加描边/投影）
@@ -397,6 +400,8 @@ export function ensure(kind, key, prompt, opts = {}) {
             negative: opts.negative || '',
             transparent: !!opts.transparent,
             keyColor: opts.keyColor || 'green',
+            // 当前画风是否靠画师标签：sd.js 要据此把负向里的 "artist name" 摘掉
+            artistStyle: !!styleOf(S).artist,
             // 立绘走一次 latent 高清修复（512x768 -> 768x1152）：
             // 同提示词 A/B 实测，脸部与衣褶细节明显变多，抹胸/风衣边缘不再糊成一团。
             // 背景 CG 不加，省时间也避免横图二次采样出涂抹感。
@@ -508,8 +513,9 @@ export async function cg(prompt) {
     if (hit) return { url: hit };
     if (!S || !S.sdOn) return null;
     // CG 要和立绘同一套画风，否则「插画」和「人物」像两个游戏拼起来的。
-    const pos = joinTags([prompt, 'cinematic composition, detailed background, anime illustration', styleOf(S).tail]);
-    const res = await generateCG(pos, S, { w: SIZE.cg[0], h: SIZE.cg[1], negative: styleOf(S).preset.neg });
+    const st = styleOf(S);
+    const pos = joinTags([prompt, st.artist, 'cinematic composition, detailed background, anime illustration', st.tail]);
+    const res = await generateCG(pos, S, { w: SIZE.cg[0], h: SIZE.cg[1], negative: st.preset.neg, artistStyle: !!st.artist });
     if (!res) return null;
     if (res.base && res.filename) store('cg', prompt, res, pos);
     return { url: res.url };

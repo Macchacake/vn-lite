@@ -171,11 +171,24 @@ async function listModels(base) {
     return res.models;
 }
 
-// 默认模型优先级：Anima base v1.0（当前唯一指定模型）→ Anima 其他版本
+// 默认模型优先级：Anima aesthetic（画面最好看）→ Anima base → 其他 Anima
 //   → MeinaMix → Animagine XL → 列表第一个
+// 版本号按数值比（v1.10 > v1.2），装了新版自动用新版。
+function animeVersion(name) {
+    const m = String(name).match(/v(\d+)(?:[._](\d+))?/i);
+    return m ? Number(m[1]) * 1000 + Number(m[2] || 0) : 0;
+}
+
+function bestAnima(models, kind) {
+    const re = new RegExp('anima[-_ ]?' + kind, 'i');
+    const list = models.filter(m => re.test(m) && !/turbo/i.test(m));
+    if (!list.length) return null;
+    return list.sort((a, b) => animeVersion(b) - animeVersion(a))[0];
+}
+
 function pickModel(models) {
-    return models.find(m => /anima[-_ ]?base/i.test(m))
-        || models.find(m => /anima[-_ ]?aesthetic/i.test(m))
+    return bestAnima(models, 'aesthetic')
+        || bestAnima(models, 'base')
         || models.find(m => /anima/i.test(m))
         || models.find(m => /meinamix/i.test(m))
         || models.find(m => /animagine/i.test(m))
@@ -275,8 +288,10 @@ const NEG_BASE = [
 ].join(', ');
 
 // Anima 官方 README 给的负向（score_1~3 + artist name 是它自己的训练标签体系）
-const ANIMA_NEG = [
-    'worst quality, low quality, score_1, score_2, score_3, artist name',
+// 注意 artist name 单独拆出来：用了画师标签的画风必须把它从负向里去掉，
+// 否则「artist name」这一条会把画师风格一起压掉（latent.moe 榜上的配方全靠画师标签）。
+const ANIMA_NEG_CORE = [
+    'worst quality, low quality, score_1, score_2, score_3',
     'blurry, jpeg artifacts, chromatic aberration',
     // 官方没写但实测必加：Anima 很爱在角落签名 / 加白边
     'watermark, signature, username, text, logo, white border, letterbox',
@@ -284,8 +299,10 @@ const ANIMA_NEG = [
 ].join(', ');
 
 // Anima 官方推荐正向前缀（README：masterpiece, best quality, score_7, safe）
-// 另外补 very aesthetic / absurdres / newest —— 这三个人类评分标签能把画面从「灰蒙蒙」拉到「清亮」
-const ANIMA_POS = 'masterpiece, best quality, score_7, very aesthetic, absurdres, newest, ';
+// 再按 latent.moe「Anima-2.9B-int8-turbo-merged」1739 张作品的高频标签补齐：
+//   very aesthetic / absurdres / highres / score 9 / score 8 / ultra detailed / year 2026
+// 这几个评分标签能把画面从「灰蒙蒙」拉到「清亮」，也和高分作品的用词一致。
+const ANIMA_POS = 'masterpiece, best quality, very aesthetic, very awa, absurdres, highres, score_9, score_8, score_7, ultra detailed, year 2026, newest, no text, ';
 
 // 抠图挂尾：把解码出的图接到抠图节点，再存盘。
 // 两种抠图节点都输出「前景掩膜」（1=人，0=背景），JoinImageWithAlpha 的 alpha 是「透明度」，所以先取反。
@@ -321,15 +338,20 @@ function buildAnimaWorkflow(model, prompt, opts, assets, seed) {
         throw new Error('Anima 缺少配套文本编码器或 VAE（需要 qwen_3_06b_base + qwen_image_vae）');
     }
     const pos = ANIMA_POS + prompt;
-    const neg = [opts.negative, ANIMA_NEG].filter(Boolean).join(', ');
+    // 画风走画师标签时，负向里不能再出现 "artist name"（会连画师风格一起压掉）
+    const negCore = opts.artistStyle ? ANIMA_NEG_CORE : ANIMA_NEG_CORE + ', artist name';
+    const neg = [opts.negative, negCore].filter(Boolean).join(', ');
     const W = Number(opts.w) || 768;
     const H = Number(opts.h) || 1152;
+    // turbo 蒸馏版（如 Anima-2.9B-int8-turbo-merged）：latent.moe 上 1739 张的平均参数是
+    // 11 步 / CFG 1.0 / euler + simple。用 30 步 CFG 4.5 跑蒸馏模型会直接糊掉。
+    const turbo = /turbo/i.test(String(model));
     const wf = {
         '4': { class_type: 'UNETLoader', inputs: { unet_name: model, weight_dtype: opts.weightDtype || 'default' } },
         '40': { class_type: 'ModelSamplingAuraFlow', inputs: { model: ['4', 0], shift: 3.0 } },
         '41': { class_type: 'CLIPLoader', inputs: { clip_name: clip, type: 'stable_diffusion', device: 'default' } },
         '42': { class_type: 'VAELoader', inputs: { vae_name: vae } },
-        '3': { class_type: 'KSampler', inputs: { seed, steps: 30, cfg: 4.5, sampler_name: 'er_sde', scheduler: 'simple', denoise: 1, model: ['40', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
+        '3': { class_type: 'KSampler', inputs: { seed, steps: turbo ? 12 : 30, cfg: turbo ? 1.0 : 4.5, sampler_name: turbo ? 'euler' : 'er_sde', scheduler: 'simple', denoise: 1, model: ['40', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
         '5': { class_type: 'EmptyLatentImage', inputs: { width: W, height: H, batch_size: 1 } },
         '6': { class_type: 'CLIPTextEncode', inputs: { text: pos, clip: ['41', 0] } },
         '7': { class_type: 'CLIPTextEncode', inputs: { text: neg, clip: ['41', 0] } },

@@ -53,6 +53,53 @@ export const STYLE_PRESETS = {
         tail: 'retro artstyle, 1990s (style), film grain, muted colors, vintage anime, soft vignette, retro color palette',
         neg: 'modern digital, glossy, 3d',
     },
+
+    // ---------- 以下 5 档取自 latent.moe「Anima-2.9B-int8-turbo-merged」页
+    // 1739 张作品里最热门的画师堆叠组合（按使用频次从高到低）。
+    // artist 字段会被插在「人物外观」之后、构图之前 —— 这是 Anima 官方建议的标签顺序：
+    // 质量/年份 → 人数 → 角色外观 → 画师 → 构图/描述。
+    bm_mix: {
+        label: '热门混绘（榜单第一 · game cg 感）',
+        desc: '该模型页 1739 张里出现最多的一套：bm94199 + mochirong 主图，yoneyama mai / Kazutake Hazano 压一层，画面像高预算游戏立绘',
+        artist: '(@bm94199:1.4), (@mochirong:1.4), (@yoneyama mai:0.6), (@Kazutake Hazano:0.6)',
+        tail: 'anima style, game cg, highly detailed anime illustration, cinematic lighting, soft natural lighting, global illumination, ambient occlusion, delicate linework, clean rendering, refined textures, delicate shading, smooth color gradients, refined highlights, detailed skin, film composition, standing, front view',
+        neg: 'flat shading, muddy colors, washed out, dull colors, sketch, rough lines, blurry, lowres',
+    },
+    shale: {
+        label: '浓彩厚涂（榜单第二 · 饱和浓郁）',
+        desc: 'bm94199 + shal.e + jiaopiupiu 的浓色配方，色彩饱和、笔触厚，适合有张力的剧情场面',
+        artist: '(@bm94199:1.35), (@shal.e:1.2), (@jiaopiupiu:1.15), (@gweda:0.6), (@u u zan:0.65)',
+        tail: 'rich colors, painterly rendering, thick brush strokes, vivid color palette, dramatic lighting, detailed shading, semi-realistic anime, high contrast, glowing highlights, detailed skin, studio lighting, subject well lit, clear facial features',
+        neg: 'flat color, pastel, washed out, dull colors, sketch, underexposed, too dark',
+    },
+    gacha: {
+        label: '商稿立绘（手游卡面）',
+        desc: '不靠画师标签、只靠一句话锚定的商业手游卡面风格：赛璐璐 + 柔和渐变 + 干净描边',
+        artist: '',
+        tail: 'commercial anime gacha game character illustration, cel shading with soft gradients, crisp clean lineart, official art, game character design, polished rendering, vibrant colors, detailed costume, studio quality, detailed eyes',
+        neg: 'sketch, rough lines, muddy colors, lowres, amateur',
+    },
+    huke: {
+        label: '厚重光影（huke 系 · 冷调硬光）',
+        desc: 'huke + haruyama kazunori，金属反光、强轮廓光、冷色分级，适合战斗/暗黑场景',
+        artist: '(@huke:0.75), (@haruyama kazunori:0.56)',
+        tail: 'dark fantasy, heavy shadows, metallic sheen, strong rim light, cool color grading, detailed textures, cinematic composition, dramatic atmosphere, subject well lit, clear facial features',
+        neg: 'flat lighting, pastel, cheerful, chibi, washed out, underexposed, pitch black',
+    },
+    softpaint: {
+        label: '柔光手绘（版画质感）',
+        desc: 'hokori sakuni / ciloranko / ke-ta 一系，低饱和柔和笔触，接近轻小说扉页手绘',
+        artist: '(hokori sakuni), (ciloranko), (ke-ta), (houkisei), (kedama milk)',
+        tail: 'soft painterly, muted pastel palette, textured brushwork, hand-drawn illustration, soft diffused light, storybook illustration, delicate detail, gentle shading',
+        neg: 'neon, oversaturated, glossy 3d, harsh lines, high contrast',
+    },
+    flatposter: {
+        label: '平涂海报（绝区零 / 潮流插画）',
+        desc: '参考 latent.moe 上「pinup (style) + poster (medium) + halftone」那一类：粗描边、大色块、高饱和，像手游宣传海报',
+        artist: '',
+        tail: 'flat color illustration, thick outlines, bold flat colors, poster (medium), pinup (style), halftone accents, graphic design layout, high saturation, crisp cel shading, clean edges, streetwear fashion illustration, anime poster art, graphic poster',
+        neg: 'semi-realistic, photorealistic, 3d, soft gradient, muddy colors, blurry, watercolor, sketch',
+    },
 };
 
 export const DEFAULT_STYLE = 'otome';
@@ -61,7 +108,12 @@ export function styleOf(S) {
     const id = (S && S.stylePreset) || DEFAULT_STYLE;
     const p = STYLE_PRESETS[id] || STYLE_PRESETS[DEFAULT_STYLE];
     const custom = S && S.artStyle ? String(S.artStyle).trim() : '';
-    return { id: STYLE_PRESETS[id] ? id : DEFAULT_STYLE, preset: p, tail: [p.tail, custom].filter(Boolean).join(', ') };
+    return {
+        id: STYLE_PRESETS[id] ? id : DEFAULT_STYLE,
+        preset: p,
+        artist: p.artist || '',
+        tail: [p.tail, custom].filter(Boolean).join(', '),
+    };
 }
 
 // 拼提示词：去重、去空、统一逗号分隔
